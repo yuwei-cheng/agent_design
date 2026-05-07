@@ -4,7 +4,7 @@ __pycache__/
 *.pyc
 *.pyo
 .ipynb_checkpoints/
-output/
+output/logs/
 basic_llm/
 demo.ipynb
 setup.sh
