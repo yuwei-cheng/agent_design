@@ -1,0 +1,295 @@
+"""
+Claude Code SDK-based agent with document and web search capabilities.
+
+Custom document tools (list_documents, search_document, read_document,
+python_repl) are exposed as an in-process MCP server.
+
+Built-in Claude Code tools used: WebSearch, WebFetch.
+"""
+
+import asyncio
+import concurrent.futures
+import datetime
+import json
+from pathlib import Path
+
+from claude_code_sdk import (
+    AssistantMessage,
+    ClaudeCodeOptions,
+    ResultMessage,
+    TextBlock,
+    ThinkingBlock,
+    ToolResultBlock,
+    ToolUseBlock,
+    create_sdk_mcp_server,
+    query,
+    tool,
+)
+
+from .prompts import SYSTEM_PROMPT
+from .tools import DocumentStore, PythonREPL
+
+_MCP_SERVER_NAME = "officeqa"
+_MCP_TOOL_NAMES = [
+    "list_documents",
+    "search_document",
+    "read_document",
+    "python_repl",
+]
+_ALLOWED_TOOLS = [
+    "WebSearch",
+    "WebFetch",
+] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _MCP_TOOL_NAMES]
+
+
+class Agent:
+    def __init__(
+        self,
+        model: str = "claude-opus-4-7",
+        max_turns: int = 50,
+        trace_path: str | Path | None = None,
+    ):
+        self.model = model
+        self.max_turns = max_turns
+        self.doc_store = DocumentStore()
+        self.repl = PythonREPL()
+        self._trace_file = None
+        if trace_path is not None:
+            p = Path(trace_path)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            self._trace_file = p.open("w", encoding="utf-8")
+        self._mcp_server = self._build_mcp_server()
+
+    def __del__(self):
+        if self._trace_file:
+            self._trace_file.close()
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    def run(self, question: str) -> str:
+        """Run the agent on a question and return the raw response text."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+
+        if loop and loop.is_running():
+            # Inside Jupyter / an existing event loop — run in a thread.
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(asyncio.run, self._run_async(question)).result()
+        else:
+            return asyncio.run(self._run_async(question))
+
+    # ------------------------------------------------------------------
+    # Async core
+    # ------------------------------------------------------------------
+
+    async def _run_async(self, question: str) -> str:
+        import asyncio
+
+        # SDK MCP servers require streaming mode (bidirectional stdin/stdout).
+        # The generator must keep stdin open until the result arrives (so MCP
+        # control responses can flow), then exit so end_input() closes stdin
+        # and the CLI process can terminate cleanly.
+        result_received = asyncio.Event()
+
+        async def prompt_stream():
+            yield {
+                "type": "user",
+                "message": {"role": "user", "content": question},
+                "parent_tool_use_id": None,
+            }
+            await result_received.wait()  # keeps stdin open during MCP calls
+
+        options = ClaudeCodeOptions(
+            model=self.model,
+            max_turns=self.max_turns,
+            system_prompt=SYSTEM_PROMPT,
+            mcp_servers={_MCP_SERVER_NAME: self._mcp_server},
+            allowed_tools=_ALLOWED_TOOLS,
+            permission_mode="bypassPermissions",
+            cwd=str(Path(__file__).parents[2]),
+        )
+
+        final_text = ""
+        turn = 0
+
+        async for message in query(prompt=prompt_stream(), options=options):
+            if isinstance(message, AssistantMessage):
+                self._trace_assistant(turn, message)
+                turn += 1
+                for block in message.content:
+                    if isinstance(block, TextBlock) and block.text:
+                        final_text = block.text
+            elif isinstance(message, ResultMessage):
+                self._trace_result(message)
+                if message.result:
+                    final_text = message.result
+                result_received.set()  # lets prompt_stream() exit → stdin closes → CLI exits
+
+        return final_text
+
+    # ------------------------------------------------------------------
+    # MCP server
+    # ------------------------------------------------------------------
+
+    def _build_mcp_server(self):
+        """Expose DocumentStore and PythonREPL as an in-process MCP server."""
+        doc_store = self.doc_store
+        repl = self.repl
+
+        @tool(
+            "list_documents",
+            (
+                "List available Treasury Bulletin filenames, optionally filtered by year range. "
+                "Publishing schedule: monthly 1939–1982; quarterly (03/06/09/12) from 1983."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "year_start": {"type": "integer", "description": "Include bulletins from this year onwards."},
+                    "year_end":   {"type": "integer", "description": "Include bulletins up to this year."},
+                },
+                "required": [],
+            },
+        )
+        async def list_documents(args):
+            try:
+                text = doc_store.list_files(
+                    year_start=args.get("year_start"),
+                    year_end=args.get("year_end"),
+                )
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": text}]}
+
+        @tool(
+            "search_document",
+            (
+                "Search for keywords inside a Treasury Bulletin document and return surrounding context. "
+                "Use this to locate a specific table or data series within a bulletin."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "description": "The .txt filename (e.g. 'treasury_bulletin_1941_01.txt').",
+                    },
+                    "keywords": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Keywords to search for (e.g. ['national defense', '1940']).",
+                    },
+                },
+                "required": ["filename", "keywords"],
+            },
+        )
+        async def search_document(args):
+            try:
+                text = doc_store.search(args["filename"], args["keywords"])
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": text}]}
+
+        @tool(
+            "read_document",
+            (
+                "Read a chunk of a Treasury Bulletin document by character offset. "
+                "Use match_pos (midpoint of a char range from search_document) to center the window. "
+                "Use start to page forward. Output includes line numbers."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "filename":  {"type": "string", "description": "The .txt filename of the bulletin."},
+                    "match_pos": {"type": "integer", "description": "Center window on this char position."},
+                    "start":     {"type": "integer", "description": "Start offset (default 0). Ignored if match_pos given."},
+                    "length":    {"type": "integer", "description": "Chars to read (default 8000, max 10000)."},
+                },
+                "required": ["filename"],
+            },
+        )
+        async def read_document(args):
+            try:
+                text = doc_store.read(
+                    args["filename"],
+                    start=args.get("start", 0),
+                    length=args.get("length", 8000),
+                    match_pos=args.get("match_pos"),
+                )
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": text}]}
+
+        @tool(
+            "python_repl",
+            (
+                "Execute Python in a persistent, stateful environment. "
+                "numpy (np), pandas (pd), scipy.stats, math, statistics are pre-imported. "
+                "State persists across calls. Print values to see them."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "code": {"type": "string", "description": "Python code to execute."},
+                },
+                "required": ["code"],
+            },
+        )
+        async def python_repl(args):
+            try:
+                text = repl.execute(args["code"])
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": text}]}
+
+        return create_sdk_mcp_server(
+            _MCP_SERVER_NAME,
+            tools=[list_documents, search_document, read_document, python_repl],
+        )
+
+    # ------------------------------------------------------------------
+    # Tracing
+    # ------------------------------------------------------------------
+
+    def _trace_assistant(self, turn: int, message: AssistantMessage) -> None:
+        if self._trace_file is None:
+            return
+        blocks = []
+        for b in message.content:
+            if isinstance(b, TextBlock):
+                blocks.append({"type": "text", "text": b.text})
+            elif isinstance(b, ToolUseBlock):
+                blocks.append({"type": "tool_use", "id": b.id, "name": b.name, "input": b.input})
+            elif isinstance(b, ToolResultBlock):
+                blocks.append({"type": "tool_result", "tool_use_id": b.tool_use_id, "content": b.content})
+            elif isinstance(b, ThinkingBlock):
+                blocks.append({"type": "thinking", "thinking": b.thinking})
+            else:
+                blocks.append({"type": type(b).__name__})
+        entry = {
+            "turn": turn,
+            "ts": datetime.datetime.now().isoformat(),
+            "model": message.model,
+            "content": blocks,
+        }
+        self._trace_file.write(json.dumps(entry) + "\n")
+        self._trace_file.flush()
+
+    def _trace_result(self, message: ResultMessage) -> None:
+        if self._trace_file is None:
+            return
+        entry = {
+            "type": "result",
+            "ts": datetime.datetime.now().isoformat(),
+            "num_turns": message.num_turns,
+            "total_cost_usd": message.total_cost_usd,
+            "usage": message.usage,
+            "duration_ms": message.duration_ms,
+            "is_error": message.is_error,
+        }
+        self._trace_file.write(json.dumps(entry) + "\n")
+        self._trace_file.flush()

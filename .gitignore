@@ -1,0 +1,11 @@
+.env
+agentenv/
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+output/
+basic_llm/
+demo.ipynb
+setup.sh
+submit_eval.sh
