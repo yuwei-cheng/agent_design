@@ -48,16 +48,18 @@ class Agent:
         model: str = "claude-opus-4-7",
         max_turns: int = 50,
         trace_path: str | Path | None = None,
+        uid: str | None = None,
     ):
         self.model = model
         self.max_turns = max_turns
+        self.uid = uid
         self.doc_store = DocumentStore()
         self.repl = PythonREPL()
         self._trace_file = None
         if trace_path is not None:
             p = Path(trace_path)
             p.parent.mkdir(parents=True, exist_ok=True)
-            self._trace_file = p.open("w", encoding="utf-8")
+            self._trace_file = p.open("a", encoding="utf-8")
         self._mcp_server = self._build_mcp_server()
 
     def __del__(self):
@@ -271,6 +273,7 @@ class Agent:
             else:
                 blocks.append({"type": type(b).__name__})
         entry = {
+            "uid": self.uid,
             "turn": turn,
             "ts": datetime.datetime.now().isoformat(),
             "model": message.model,
@@ -284,6 +287,7 @@ class Agent:
             return
         entry = {
             "type": "result",
+            "uid": self.uid,
             "ts": datetime.datetime.now().isoformat(),
             "num_turns": message.num_turns,
             "total_cost_usd": message.total_cost_usd,
