@@ -6,20 +6,26 @@ Usage:
     python officeqa-agent/agent/run.py --limit 10
     python officeqa-agent/agent/run.py --difficulty easy
     python officeqa-agent/agent/run.py --resume
+    python officeqa-agent/agent/run.py --concurrency 10
 """
 
 import argparse
+import asyncio
 import csv
 import json
 import os
 import re
 import sys
-import time
 import traceback
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Make the nvm-managed claude CLI visible to the SDK subprocess.
+NVM_NODE_BIN = os.path.expanduser("~/.nvm/versions/node/v24.15.0/bin")
+if NVM_NODE_BIN not in os.environ.get("PATH", ""):
+    os.environ["PATH"] = NVM_NODE_BIN + ":" + os.environ.get("PATH", "")
 
 from reward import score_answer
 from agent.agent import Agent
@@ -27,6 +33,7 @@ from agent.agent import Agent
 DATA_PATH = os.path.join(REPO_ROOT, "officeqa_pro.csv")
 DEFAULT_MODEL = "claude-opus-4-7"
 DEFAULT_OUTPUT = os.path.join(os.path.dirname(__file__), "results_agent.jsonl")
+DEFAULT_CONCURRENCY = 10
 
 
 def extract_final_answer(text: str) -> str:
@@ -68,6 +75,97 @@ def load_done_uids(output_path: str) -> set[str]:
     return done
 
 
+async def run_one(
+    row: dict,
+    sem: asyncio.Semaphore,
+    out_f,
+    file_lock: asyncio.Lock,
+    completed: list,
+    total: int,
+    model: str,
+    tolerance: float,
+    retry_delay: float,
+) -> dict:
+    async with sem:
+        uid = row["uid"]
+        question = row["question"]
+        ground_truth = row["answer"]
+
+        # Each question gets its own Agent so PythonREPL state is isolated.
+        agent = Agent(model=model, max_turns=50)
+
+        try:
+            raw_response = await agent._run_async(question)
+            predicted = extract_final_answer(raw_response)
+            score = score_answer(ground_truth, predicted, tolerance=tolerance)
+            status = "ok"
+            error = None
+        except Exception:
+            raw_response = ""
+            predicted = ""
+            score = 0.0
+            status = "error"
+            error = traceback.format_exc()
+            await asyncio.sleep(retry_delay)
+
+        result = {
+            "uid": uid,
+            "difficulty": row["difficulty"],
+            "question": question,
+            "ground_truth": ground_truth,
+            "raw_response": raw_response,
+            "predicted": predicted,
+            "score": score,
+            "model": model,
+            "tolerance": tolerance,
+            "status": status,
+            "error": error,
+        }
+
+        async with file_lock:
+            out_f.write(json.dumps(result) + "\n")
+            out_f.flush()
+            completed.append(result)
+            idx = len(completed)
+
+        mark = "✓" if score == 1.0 else "✗"
+        print(f"[{idx}/{total}] {uid} {mark}  gt={ground_truth!r:20s}  pred={predicted!r:20s}")
+
+        return result
+
+
+async def run_async(
+    output_path: str,
+    model: str,
+    tolerance: float,
+    difficulty: str | None,
+    limit: int | None,
+    resume: bool,
+    retry_delay: float,
+    concurrency: int,
+) -> None:
+    questions = load_questions(DATA_PATH, difficulty=difficulty, limit=limit)
+    done_uids = load_done_uids(output_path) if resume else set()
+    pending = [q for q in questions if q["uid"] not in done_uids]
+
+    print(f"Model: {model} | Total: {len(questions)} | Pending: {len(pending)} | Concurrency: {concurrency}")
+
+    sem = asyncio.Semaphore(concurrency)
+    file_lock = asyncio.Lock()
+    completed: list[dict] = []
+    total = len(pending)
+
+    with open(output_path, "a", encoding="utf-8") as out_f:
+        tasks = [
+            run_one(row, sem, out_f, file_lock, completed, total, model, tolerance, retry_delay)
+            for row in pending
+        ]
+        await asyncio.gather(*tasks)
+
+    correct = sum(r["score"] == 1.0 for r in completed)
+    print(f"\nDone. {correct}/{len(completed)} correct. Results written to {output_path}")
+
+
 def run(
     output_path: str,
     model: str,
@@ -76,57 +174,9 @@ def run(
     limit: int | None,
     resume: bool,
     retry_delay: float,
+    concurrency: int,
 ) -> None:
-    questions = load_questions(DATA_PATH, difficulty=difficulty, limit=limit)
-    done_uids = load_done_uids(output_path) if resume else set()
-    pending = [q for q in questions if q["uid"] not in done_uids]
-
-    print(f"Model: {model} | Total: {len(questions)} | Pending: {len(pending)}")
-
-    agent = Agent(model=model, max_turns=50)
-
-    with open(output_path, "a", encoding="utf-8") as out_f:
-        for i, row in enumerate(pending):
-            uid = row["uid"]
-            question = row["question"]
-            ground_truth = row["answer"]
-
-            print(f"[{i + 1}/{len(pending)}] {uid} ...", end=" ", flush=True)
-
-            try:
-                raw_response = agent.run(question)
-                predicted = extract_final_answer(raw_response)
-                score = score_answer(ground_truth, predicted, tolerance=tolerance)
-                status = "ok"
-                error = None
-            except Exception:
-                raw_response = ""
-                predicted = ""
-                score = 0.0
-                status = "error"
-                error = traceback.format_exc()
-                time.sleep(retry_delay)
-
-            result = {
-                "uid": uid,
-                "difficulty": row["difficulty"],
-                "question": question,
-                "ground_truth": ground_truth,
-                "raw_response": raw_response,
-                "predicted": predicted,
-                "score": score,
-                "model": model,
-                "tolerance": tolerance,
-                "status": status,
-                "error": error,
-            }
-            out_f.write(json.dumps(result) + "\n")
-            out_f.flush()
-
-            mark = "✓" if score == 1.0 else "✗"
-            print(f"{mark}  gt={ground_truth!r:20s}  pred={predicted!r:20s}")
-
-    print(f"\nDone. Results written to {output_path}")
+    asyncio.run(run_async(output_path, model, tolerance, difficulty, limit, resume, retry_delay, concurrency))
 
 
 def main() -> None:
@@ -170,6 +220,12 @@ def main() -> None:
         default=5.0,
         help="Seconds to wait after an API error (default: 5.0)",
     )
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=DEFAULT_CONCURRENCY,
+        help=f"Number of questions to run in parallel (default: {DEFAULT_CONCURRENCY})",
+    )
     args = parser.parse_args()
 
     run(
@@ -180,6 +236,7 @@ def main() -> None:
         limit=args.limit,
         resume=args.resume,
         retry_delay=args.retry_delay,
+        concurrency=args.concurrency,
     )
 
 
