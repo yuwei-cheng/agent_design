@@ -1,8 +1,12 @@
 """
 Run the agent on a single question from the command line.
-Usage: python officeqa-agent/run_single.py UID0030
+
+Usage:
+    python officeqa-agent/run_single.py UID0030
+    python officeqa-agent/run_single.py UID0030 --effort xhigh
+    python officeqa-agent/run_single.py UID0030 --effort max --model claude-opus-4-7
 """
-import sys, os, csv, re, json
+import argparse, sys, os, csv, re
 
 EXPLORE_DIR = "/net/projects2/SigmaLab/OfficeQA/officeqa-agent"
 REPO_ROOT   = "/net/projects2/SigmaLab/OfficeQA"
@@ -32,21 +36,31 @@ print(f"tmp_dir  : {TMP_DIR}  (exists={TMP_DIR.exists()})")
 from agent.agent import Agent
 from reward import score_answer
 
-TARGET_UID = sys.argv[1] if len(sys.argv) > 1 else "UID0030"
+parser = argparse.ArgumentParser(description="Run the OfficeQA agent on a single question")
+parser.add_argument("uid", nargs="?", default="UID0030", help="Question UID (default: UID0030)")
+parser.add_argument("--effort", default="max", choices=["low", "medium", "high", "xhigh", "max"],
+                    help="Thinking effort level (default: max)")
+parser.add_argument("--model", default="claude-opus-4-7", help="Model to use (default: claude-opus-4-7)")
+args = parser.parse_args()
+
+TARGET_UID = args.uid
 
 with open(os.path.join(REPO_ROOT, "officeqa_pro.csv"), newline="", encoding="utf-8") as f:
     uid_map = {row["uid"]: row for row in csv.DictReader(f)}
 
 row = uid_map[TARGET_UID]
 print(f"\nUID      : {row['uid']}")
+print(f"Effort   : {args.effort}")
+print(f"Model    : {args.model}")
 print(f"Question : {row['question']}")
 print(f"Answer   : {row['answer']}\n")
 
 trace_path = os.path.join(OUTPUT_DIR, f"script_{TARGET_UID}_trace.jsonl")
 
 agent = Agent(
-    model="claude-opus-4-7",
-    max_turns=50,
+    model=args.model,
+    effort=args.effort,
+    max_turns=80,
     trace_path=trace_path,
     uid=TARGET_UID,
 )

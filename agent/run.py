@@ -32,6 +32,7 @@ from agent.agent import Agent
 
 DATA_PATH = os.path.join(REPO_ROOT, "officeqa_pro.csv")
 DEFAULT_MODEL = "claude-opus-4-7"
+DEFAULT_EFFORT = "max"
 DEFAULT_OUTPUT = os.path.join(os.path.dirname(__file__), "results_agent.jsonl")
 DEFAULT_CONCURRENCY = 10
 
@@ -83,6 +84,7 @@ async def run_one(
     completed: list,
     total: int,
     model: str,
+    effort: str,
     tolerance: float,
     retry_delay: float,
 ) -> dict:
@@ -92,7 +94,7 @@ async def run_one(
         ground_truth = row["answer"]
 
         # Each question gets its own Agent so PythonREPL state is isolated.
-        agent = Agent(model=model, max_turns=50)
+        agent = Agent(model=model, effort=effort, max_turns=80)
 
         try:
             raw_response = await agent._run_async(question)
@@ -117,6 +119,7 @@ async def run_one(
             "predicted": predicted,
             "score": score,
             "model": model,
+            "effort": effort,
             "tolerance": tolerance,
             "status": status,
             "error": error,
@@ -137,6 +140,7 @@ async def run_one(
 async def run_async(
     output_path: str,
     model: str,
+    effort: str,
     tolerance: float,
     difficulty: str | None,
     limit: int | None,
@@ -148,7 +152,7 @@ async def run_async(
     done_uids = load_done_uids(output_path) if resume else set()
     pending = [q for q in questions if q["uid"] not in done_uids]
 
-    print(f"Model: {model} | Total: {len(questions)} | Pending: {len(pending)} | Concurrency: {concurrency}")
+    print(f"Model: {model} | Effort: {effort} | Total: {len(questions)} | Pending: {len(pending)} | Concurrency: {concurrency}")
 
     sem = asyncio.Semaphore(concurrency)
     file_lock = asyncio.Lock()
@@ -157,7 +161,7 @@ async def run_async(
 
     with open(output_path, "a", encoding="utf-8") as out_f:
         tasks = [
-            run_one(row, sem, out_f, file_lock, completed, total, model, tolerance, retry_delay)
+            run_one(row, sem, out_f, file_lock, completed, total, model, effort, tolerance, retry_delay)
             for row in pending
         ]
         await asyncio.gather(*tasks)
@@ -169,6 +173,7 @@ async def run_async(
 def run(
     output_path: str,
     model: str,
+    effort: str,
     tolerance: float,
     difficulty: str | None,
     limit: int | None,
@@ -176,7 +181,7 @@ def run(
     retry_delay: float,
     concurrency: int,
 ) -> None:
-    asyncio.run(run_async(output_path, model, tolerance, difficulty, limit, resume, retry_delay, concurrency))
+    asyncio.run(run_async(output_path, model, effort, tolerance, difficulty, limit, resume, retry_delay, concurrency))
 
 
 def main() -> None:
@@ -190,6 +195,12 @@ def main() -> None:
         "--model",
         default=DEFAULT_MODEL,
         help=f"Anthropic model to use (default: {DEFAULT_MODEL})",
+    )
+    parser.add_argument(
+        "--effort",
+        default=DEFAULT_EFFORT,
+        choices=["low", "medium", "high", "xhigh", "max"],
+        help=f"Thinking effort level for the orchestrator (default: {DEFAULT_EFFORT})",
     )
     parser.add_argument(
         "--tolerance",
@@ -231,6 +242,7 @@ def main() -> None:
     run(
         output_path=args.output,
         model=args.model,
+        effort=args.effort,
         tolerance=args.tolerance,
         difficulty=args.difficulty,
         limit=args.limit,
