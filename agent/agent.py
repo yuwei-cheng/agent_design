@@ -34,6 +34,7 @@ _MCP_TOOL_NAMES = [
     "list_documents",
     "search_document",
     "read_document",
+    "find_pdf_page",
     "read_pdf_pages",
     "python_repl",
 ]
@@ -231,13 +232,48 @@ class Agent:
             return {"content": [{"type": "text", "text": text}]}
 
         @tool(
+            "find_pdf_page",
+            (
+                "Search all pages of a Treasury Bulletin PDF for keywords and return matching "
+                "PDF page indices with text snippets. Use this to find the correct PDF page index "
+                "before calling read_pdf_pages. "
+                "IMPORTANT: the printed page number inside the document (e.g. in a caption or "
+                "header) does NOT equal the PDF page index — front matter shifts the numbering. "
+                "Always use this tool to resolve the true PDF page index. "
+                "Do NOT use just to read text — use the .txt tools for that."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "description": "Bulletin filename (.txt or .pdf, e.g. 'treasury_bulletin_1952_06.txt').",
+                    },
+                    "keywords": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Keywords to locate (e.g. ['Chart 1', 'Figure', 'foreign exchange']).",
+                    },
+                },
+                "required": ["filename", "keywords"],
+            },
+        )
+        async def find_pdf_page(args):
+            try:
+                text = pdf_renderer.find_in_pdf(args["filename"], args["keywords"])
+            except Exception as e:
+                import traceback
+                return {"content": [{"type": "text", "text": f"Error: {e}\n{traceback.format_exc()}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": text}]}
+
+        @tool(
             "read_pdf_pages",
             (
                 "Render specific pages of a Treasury Bulletin PDF as images for visual inspection. "
-                "Use as a FALLBACK when the parsed .txt file cannot adequately represent visual "
-                "content — charts, plots, diagrams, or complex tables. Always try the text tools "
-                "first; only call this when text is clearly insufficient. "
-                "Estimate page number from read_document line numbers (~60–80 lines per page). "
+                "LAST RESORT ONLY: use exclusively for content that is inherently visual — "
+                "charts, plots, diagrams — and cannot be read from the .txt file. "
+                "Never use to re-read text or tables already available via text tools. "
+                "Call find_pdf_page first to get the exact page number. "
                 "Maximum 5 pages per call. "
                 "Returns file paths — immediately call the Read tool on each path to view the image."
             ),
@@ -289,7 +325,7 @@ class Agent:
 
         return create_sdk_mcp_server(
             _MCP_SERVER_NAME,
-            tools=[list_documents, search_document, read_document, read_pdf_pages, python_repl],
+            tools=[list_documents, search_document, read_document, find_pdf_page, read_pdf_pages, python_repl],
         )
 
     # ------------------------------------------------------------------

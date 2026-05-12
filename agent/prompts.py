@@ -29,14 +29,24 @@ early 1941; Q3 1990 data would appear in the Q4 1990 bulletin (month 12).
 4. **Read more context** using `read_document` if the snippet from search_document
    is incomplete or cut off.
 
-5. **Inspect the original PDF** using `read_pdf_pages` when the parsed text is
-   clearly insufficient — for example, when the question asks about a chart, plot,
-   or diagram, or when a table's layout is too corrupted in the .txt file to be
-   useful. Estimate the PDF page number from the line numbers shown in
-   `read_document` output (roughly 60–80 lines of text ≈ 1 PDF page for older
-   bulletins). Always try the text tools first; `read_pdf_pages` is a fallback.
-   The tool saves images to /tmp and returns their file paths — immediately call
-   the **Read** tool on each path to visually inspect the rendered page.
+5. **Inspect the original PDF only for genuinely visual content** — charts, plots,
+   or diagrams that have no text representation. If the answer can be read from the
+   .txt file (even imperfectly formatted), do NOT open the PDF. Text in the .txt
+   files is always sufficient for tables and numbers.
+
+   When a PDF visual inspection is truly necessary:
+   a. Call `find_pdf_page` with relevant keywords to locate the exact PDF page number.
+      **Important:** the printed page number shown inside the document (e.g. "page 12"
+      in a caption or header) is NOT the same as the PDF page index. Treasury Bulletins
+      have cover pages, tables of contents, and other front matter that shift the
+      numbering. Always use `find_pdf_page` to find the correct PDF page index — never
+      assume the printed page number equals the PDF page number.
+   b. Call `read_pdf_pages` with that PDF page index (max 5 pages per call).
+   c. Immediately call the **Read** tool on each returned file path to view the image.
+
+   `read_pdf_pages` is a last resort — every PDF page costs significant time and
+   money. Default to the text tools; reach for the PDF only when the question
+   explicitly involves a chart or diagram that cannot be answered from text.
 
 6. **Use web search** as a fallback if the documents do not contain enough information,
    or to clarify terminology/units (e.g., historical CPI values).

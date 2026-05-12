@@ -255,6 +255,36 @@ class PDFRenderer:
     def __init__(self, pdf_dir: Path = PDF_DIR):
         self._dir = pdf_dir
 
+    def find_in_pdf(self, filename: str, keywords: list[str]) -> str:
+        """Search all pages of a PDF for keywords; return matching page numbers and snippets."""
+        try:
+            pdf_path = _resolve_pdf_path(filename, self._dir)
+        except FileNotFoundError as e:
+            return str(e)
+
+        doc = fitz.open(str(pdf_path))
+        total_pages = len(doc)
+        hits = []
+        for i in range(total_pages):
+            text = doc[i].get_text()
+            matched = [kw for kw in keywords if kw.lower() in text.lower()]
+            if matched:
+                first = matched[0]
+                idx = text.lower().find(first.lower())
+                start = max(0, idx - 80)
+                end = min(len(text), idx + 160)
+                snippet = text[start:end].replace("\n", " ").strip()
+                hits.append(f"Page {i + 1}: ...{snippet}...")
+        doc.close()
+
+        if not hits:
+            return f"No matches for {keywords!r} in {filename} ({total_pages}-page PDF)."
+        return (
+            f"Found {len(hits)} page(s) matching {keywords!r} in {filename} "
+            f"(total {total_pages} pages):\n\n"
+            + "\n\n".join(hits)
+        )
+
     def render_pages(self, filename: str, pages: list[int]) -> list[dict]:
         """Render pages to JPEG and return their paths as text.
 
