@@ -27,18 +27,20 @@ from claude_code_sdk import (
 )
 
 from .prompts import SYSTEM_PROMPT
-from .tools import DocumentStore, PythonREPL
+from .tools import DocumentStore, PDFRenderer, PythonREPL
 
 _MCP_SERVER_NAME = "officeqa"
 _MCP_TOOL_NAMES = [
     "list_documents",
     "search_document",
     "read_document",
+    "read_pdf_pages",
     "python_repl",
 ]
 _ALLOWED_TOOLS = [
     "WebSearch",
     "WebFetch",
+    "Read",  # needed to view rendered PDF page images
 ] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _MCP_TOOL_NAMES]
 
 
@@ -54,6 +56,7 @@ class Agent:
         self.max_turns = max_turns
         self.uid = uid
         self.doc_store = DocumentStore()
+        self.pdf_renderer = PDFRenderer()
         self.repl = PythonREPL()
         self._trace_file = None
         if trace_path is not None:
@@ -138,8 +141,9 @@ class Agent:
     # ------------------------------------------------------------------
 
     def _build_mcp_server(self):
-        """Expose DocumentStore and PythonREPL as an in-process MCP server."""
+        """Expose DocumentStore, PDFRenderer, and PythonREPL as an in-process MCP server."""
         doc_store = self.doc_store
+        pdf_renderer = self.pdf_renderer
         repl = self.repl
 
         @tool(
@@ -227,6 +231,41 @@ class Agent:
             return {"content": [{"type": "text", "text": text}]}
 
         @tool(
+            "read_pdf_pages",
+            (
+                "Render specific pages of a Treasury Bulletin PDF as images for visual inspection. "
+                "Use as a FALLBACK when the parsed .txt file cannot adequately represent visual "
+                "content — charts, plots, diagrams, or complex tables. Always try the text tools "
+                "first; only call this when text is clearly insufficient. "
+                "Estimate page number from read_document line numbers (~60–80 lines per page). "
+                "Maximum 5 pages per call. "
+                "Returns file paths — immediately call the Read tool on each path to view the image."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "description": "Bulletin filename (.txt or .pdf, e.g. 'treasury_bulletin_1952_06.txt').",
+                    },
+                    "pages": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "1-indexed page numbers to render (e.g. [3, 4]). Max 5.",
+                    },
+                },
+                "required": ["filename", "pages"],
+            },
+        )
+        async def read_pdf_pages(args):
+            try:
+                content = pdf_renderer.render_pages(args["filename"], args["pages"])
+            except Exception as e:
+                import traceback
+                return {"content": [{"type": "text", "text": f"Error: {e}\n{traceback.format_exc()}"}], "is_error": True}
+            return {"content": content}
+
+        @tool(
             "python_repl",
             (
                 "Execute Python in a persistent, stateful environment. "
@@ -250,7 +289,7 @@ class Agent:
 
         return create_sdk_mcp_server(
             _MCP_SERVER_NAME,
-            tools=[list_documents, search_document, read_document, python_repl],
+            tools=[list_documents, search_document, read_document, read_pdf_pages, python_repl],
         )
 
     # ------------------------------------------------------------------

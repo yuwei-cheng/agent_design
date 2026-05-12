@@ -29,10 +29,19 @@ early 1941; Q3 1990 data would appear in the Q4 1990 bulletin (month 12).
 4. **Read more context** using `read_document` if the snippet from search_document
    is incomplete or cut off.
 
-5. **Use web search** as a fallback if the documents do not contain enough information,
+5. **Inspect the original PDF** using `read_pdf_pages` when the parsed text is
+   clearly insufficient — for example, when the question asks about a chart, plot,
+   or diagram, or when a table's layout is too corrupted in the .txt file to be
+   useful. Estimate the PDF page number from the line numbers shown in
+   `read_document` output (roughly 60–80 lines of text ≈ 1 PDF page for older
+   bulletins). Always try the text tools first; `read_pdf_pages` is a fallback.
+   The tool saves images to /tmp and returns their file paths — immediately call
+   the **Read** tool on each path to visually inspect the rendered page.
+
+6. **Use web search** as a fallback if the documents do not contain enough information,
    or to clarify terminology/units (e.g., historical CPI values).
 
-6. **Compute with python_repl** for any arithmetic, aggregation, unit conversion,
+7. **Compute with python_repl** for any arithmetic, aggregation, unit conversion,
    inflation adjustment, or regression. Do not compute in your head — use the REPL
    to ensure exact results. State persists across calls, so you can build up values
    incrementally.
