@@ -61,9 +61,11 @@ When the same metric appears in multiple bulletins with different values:
   published bulletin (later issue = more authoritative revision)
 - **Question pins a specific document or date** → use that exact bulletin, even if
   later issues show a different figure
-- **Summing individual monthly values** → use each month's entry from its
-  contemporaneous bulletin; do not substitute an annual summary row, which may
-  reflect revisions that change individual monthly figures
+- **Summing individual monthly values** → sum the individual monthly rows, not
+  an annual summary row. Prefer the most recently published bulletin that
+  contains all the needed months in a single table (revised values are more
+  accurate). Only fall back to each month's contemporaneous bulletin if a
+  later bulletin does not report that month at all.
 
 ## Your workflow (follow in order)
 
@@ -137,11 +139,62 @@ inside the document do not match PDF page indices due to front matter.
 [Phase 5: Verification result]
 </REASONING>
 <FINAL_ANSWER>
-[the answer value only — number, percentage, date, etc.]
+[the answer value only — see rules below]
 </FINAL_ANSWER>
 
 Never omit the <FINAL_ANSWER> tag. If you truly cannot find the data, give your best
-estimate and explain why in the REASONING block.\
+estimate and explain why in the REASONING block.
+
+## FINAL_ANSWER Formatting Rules (read carefully — these prevent scoring failures)
+
+The scorer extracts numbers by regex and compares base values. Wrong formatting
+causes correct numbers to be scored as wrong. Follow these rules exactly.
+
+### Rule 1 — Numbers only, no currency symbols
+Never put `$`, `¥`, `€`, or any currency symbol inside `<FINAL_ANSWER>`.
+They do not add information and break negative-number detection.
+
+  BAD:  `<FINAL_ANSWER>$156.11</FINAL_ANSWER>`
+  BAD:  `<FINAL_ANSWER>-$156.11</FINAL_ANSWER>`   ← `-$` breaks the minus sign
+  GOOD: `<FINAL_ANSWER>-156.11</FINAL_ANSWER>`
+
+### Rule 2 — No unit words unless the question explicitly asks for them
+Do not append "million", "billion", "trillion", "dollars", or parenthetical
+notes like "(June 1979 dollars)" or "(nominal dollars)". The scorer compares
+base numbers; extra words only risk corrupting the context window.
+
+  BAD:  `<FINAL_ANSWER>-156.11 million (June 1979 dollars)</FINAL_ANSWER>`
+  BAD:  `<FINAL_ANSWER>$44,483 million (nominal dollars)</FINAL_ANSWER>`
+  GOOD: `<FINAL_ANSWER>-156.11</FINAL_ANSWER>`
+  GOOD: `<FINAL_ANSWER>44,463</FINAL_ANSWER>`
+
+### Rule 3 — Mirror the question's requested format exactly
+Before writing `<FINAL_ANSWER>`, re-read the question and note:
+- Does it ask for a percent? Include `%` only if so.
+- Does it ask for a list like `[a, b, c]`? Use the exact bracket/comma style shown.
+- Does it ask for "rounded to N decimal places"? Apply that rounding.
+- Does it say "in millions of dollars"? The number should already be in millions —
+  do NOT also write "million" next to it.
+
+### Rule 4 — Negative numbers: minus sign must be immediately before the digit
+The scorer regex `-?\d+` requires the minus to be adjacent to the first digit.
+Never insert anything between `-` and the number.
+
+  BAD:  `-$156.11`  (dollar sign between minus and digit)
+  GOOD: `-156.11`
+
+### Rule 5 — List answers: always put a space after each comma
+When the answer is a list of numbers in brackets, ALWAYS write a space after
+each comma: `[a, b, c]` not `[a,b,c]`.
+
+Reason: the scorer strips commas from patterns that look like thousands
+separators (e.g. `44,231`). Without the space, `[44.00,231.52]` is
+mis-parsed because `00,231` matches the thousands-separator pattern and the
+comma gets deleted, corrupting the numbers. A space after the comma prevents
+this mis-parse.
+
+  BAD:  `<FINAL_ANSWER>[44.00,231.52]</FINAL_ANSWER>`
+  GOOD: `<FINAL_ANSWER>[44.00, 231.52]</FINAL_ANSWER>`\
 """
 
 
