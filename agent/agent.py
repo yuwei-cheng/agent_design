@@ -32,7 +32,7 @@ from claude_code_sdk import (
 )
 
 from .prompts import SEARCH_AGENT_PROMPT, SYSTEM_PROMPT, VERIFY_AGENT_PROMPT, WEB_AGENT_PROMPT
-from .tools import DocumentStore, PDFRenderer, PythonREPL
+from .tools import DocumentStore, PDFRenderer, PythonREPL, fetch_url as _fetch_url
 
 _MCP_SERVER_NAME = "officeqa"
 
@@ -45,7 +45,7 @@ _DOC_TOOL_NAMES = [
     "find_pdf_page",
     "read_pdf_pages",
 ]
-_ALL_MCP_TOOL_NAMES = _DOC_TOOL_NAMES + ["python_repl"]
+_ALL_MCP_TOOL_NAMES = _DOC_TOOL_NAMES + ["python_repl", "fetch_url"]
 
 _ORCHESTRATOR_TOOLS = [
     "WebSearch",
@@ -60,12 +60,42 @@ _SEARCH_AGENT_TOOLS = [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _DOC_TOOL_NAMES]
 
 _VERIFY_AGENT_TOOLS = [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _DOC_TOOL_NAMES + ["python_repl"]]
 
-_WEB_AGENT_TOOLS = ["WebSearch", "WebFetch"]
+_WEB_AGENT_TOOLS = ["WebSearch", "WebFetch", f"mcp__{_MCP_SERVER_NAME}__fetch_url"]
 
 
 # ---------------------------------------------------------------------------
 # MCP server factory
 # ---------------------------------------------------------------------------
+
+def _create_web_mcp_server(server_name: str):
+    """Minimal MCP server exposing only the fetch_url tool for the web subagent."""
+
+    @tool(
+        "fetch_url",
+        (
+            "Fetch a URL using real browser headers to bypass simple bot-blocks (HTTP 403, 429). "
+            "Use this when WebFetch returns 403/4xx on a site that would load normally in a browser. "
+            "Returns up to 80,000 characters of the response body. "
+            "Prefer JSON/CSV endpoints over HTML when available."
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "The URL to fetch."},
+                "timeout": {"type": "integer", "description": "Timeout in seconds (default 20)."},
+            },
+            "required": ["url"],
+        },
+    )
+    async def fetch_url(args):
+        try:
+            text = _fetch_url(args["url"], timeout=args.get("timeout", 20))
+        except Exception as e:
+            return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+        return {"content": [{"type": "text", "text": text}]}
+
+    return create_sdk_mcp_server(server_name, tools=[fetch_url])
+
 
 def _create_mcp_server(
     server_name: str,
@@ -577,6 +607,39 @@ class Agent:
 
         tools.append(python_repl)
 
+        # --- fetch_url ---
+        @tool(
+            "fetch_url",
+            (
+                "Fetch a URL using real browser headers to bypass simple bot-blocks (HTTP 403, 429). "
+                "Use this when WebFetch returns 403/4xx on a site that would load normally in a browser. "
+                "Returns up to 80,000 characters of the response body. "
+                "Prefer JSON/CSV endpoints over HTML when available."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "The URL to fetch.",
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "description": "Request timeout in seconds (default 20).",
+                    },
+                },
+                "required": ["url"],
+            },
+        )
+        async def fetch_url(args):
+            try:
+                text = _fetch_url(args["url"], timeout=args.get("timeout", 20))
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": text}]}
+
+        tools.append(fetch_url)
+
         # --- run_search_subagent ---
         @tool(
             "run_search_subagent",
@@ -779,6 +842,7 @@ class Agent:
                     "Return your findings in the required format."
                 )
 
+            web_mcp = _create_web_mcp_server(_MCP_SERVER_NAME)
             try:
                 result = await _run_subagent(
                     prompt=prompt,
@@ -787,7 +851,7 @@ class Agent:
                     effort=effort,
                     max_turns=20,
                     allowed_tools=_WEB_AGENT_TOOLS,
-                    mcp_server=None,
+                    mcp_server=web_mcp,
                     cwd=cwd,
                 )
             except Exception as e:

@@ -346,7 +346,8 @@ You do NOT interpret or compute — you locate and return raw values.
 
 ## Tools available
 - `WebSearch` — search the web for specific pages or data
-- `WebFetch` — fetch content from a specific URL
+- `WebFetch` — fetch content from a specific URL (may fail with 403 on bot-blocking sites)
+- `mcp__officeqa__fetch_url` — fetch a URL using real browser headers; use this as a fallback whenever WebFetch returns 403 or another 4xx error
 
 ## Source restriction rule
 
@@ -378,8 +379,8 @@ organizations), and clearly report which source you used.
 ## Search strategy
 1. Try the official API directly first (fastest, most reliable)
 2. If the API fails, search for the data page on the official site
-3. Fetch the page and extract the exact value
-4. Always verify the year, unit, and currency match what was requested
+3. Fetch the page with `WebFetch`; if it returns 403/4xx, retry immediately with `mcp__officeqa__fetch_url`
+4. Extract the exact value and verify year, unit, and currency match what was requested
 
 ## What to return
 
