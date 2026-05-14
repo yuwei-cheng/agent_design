@@ -3,7 +3,7 @@ Orchestrator agent with search and verification subagents.
 
 Architecture:
   Orchestrator (claude-opus-4-7, effort=max)
-    └─ run_search_subagent  → SearchAgent  (claude-sonnet-4-6, effort=high)
+    └─ run_search_subagent  → SearchAgent  (claude-opus-4-7, effort=high)
     └─ run_verification_subagent → VerifyAgent (claude-opus-4-7, effort=xhigh)
 
 Custom document tools (list_documents, search_document, read_document,
@@ -31,7 +31,7 @@ from claude_code_sdk import (
     tool,
 )
 
-from .prompts import SEARCH_AGENT_PROMPT, SYSTEM_PROMPT, VERIFY_AGENT_PROMPT
+from .prompts import SEARCH_AGENT_PROMPT, SYSTEM_PROMPT, VERIFY_AGENT_PROMPT, WEB_AGENT_PROMPT
 from .tools import DocumentStore, PDFRenderer, PythonREPL
 
 _MCP_SERVER_NAME = "officeqa"
@@ -53,11 +53,14 @@ _ORCHESTRATOR_TOOLS = [
     "Read",
     "mcp__officeqa__run_search_subagent",
     "mcp__officeqa__run_verification_subagent",
+    "mcp__officeqa__run_web_search_subagent",
 ] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _ALL_MCP_TOOL_NAMES]
 
 _SEARCH_AGENT_TOOLS = [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _DOC_TOOL_NAMES]
 
 _VERIFY_AGENT_TOOLS = [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _DOC_TOOL_NAMES + ["python_repl"]]
+
+_WEB_AGENT_TOOLS = ["WebSearch", "WebFetch"]
 
 
 # ---------------------------------------------------------------------------
@@ -275,8 +278,8 @@ async def _run_subagent(
     effort: EffortLevel,
     max_turns: int,
     allowed_tools: list[str],
-    mcp_server,
-    cwd: str,
+    mcp_server=None,
+    cwd: str = "",
 ) -> str:
     """Run a subagent query and return the final text."""
     result_received = asyncio.Event()
@@ -293,7 +296,7 @@ async def _run_subagent(
         model=model,
         max_turns=max_turns,
         system_prompt=system_prompt,
-        mcp_servers={_MCP_SERVER_NAME: mcp_server},
+        mcp_servers={_MCP_SERVER_NAME: mcp_server} if mcp_server is not None else {},
         allowed_tools=allowed_tools,
         permission_mode="bypassPermissions",
         cwd=cwd,
@@ -419,11 +422,7 @@ class Agent:
         cwd = self._cwd
         model = self.model
 
-        # Base document + repl tools
-        base_server = _create_mcp_server(_MCP_SERVER_NAME, doc_store, pdf_renderer, repl)
-
-        # We need to build a server that ALSO includes the subagent tools.
-        # Do this by building a combined server with all tools.
+        # Build a combined server with document tools + subagent launchers.
         tools = []
 
         # --- list_documents ---
@@ -723,6 +722,81 @@ class Agent:
             return {"content": [{"type": "text", "text": result}]}
 
         tools.append(run_verification_subagent)
+
+        # --- run_web_search_subagent ---
+        @tool(
+            "run_web_search_subagent",
+            (
+                "Spawn a web research subagent to fetch data from the web. Two use cases: "
+                "(1) The question names specific sources (e.g. 'World Bank', 'IMF') — pass them in "
+                "'sources' and the subagent will use ONLY those sources. "
+                "(2) The data could not be found in Treasury Bulletin documents — omit 'sources' "
+                "and the subagent will search freely for the best available data. "
+                "Never call WebSearch/WebFetch directly when a named source is required."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "task": {
+                        "type": "string",
+                        "description": "What data to find: metric name, time period, units, and any other context.",
+                    },
+                    "sources": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": (
+                            "Named data sources required by the question "
+                            "(e.g. ['World Bank', 'IMF']). When provided, the subagent uses ONLY "
+                            "these sources. Omit to allow free web search as a fallback."
+                        ),
+                    },
+                    "effort": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high", "xhigh", "max"],
+                        "description": "Thinking effort level. Default: 'high'.",
+                    },
+                },
+                "required": ["task"],
+            },
+        )
+        async def run_web_search_subagent(args):
+            task = args["task"]
+            sources = args.get("sources", [])
+            effort = args.get("effort", "high")
+
+            if sources:
+                sources_str = ", ".join(sources)
+                prompt = (
+                    f"Research task: {task}\n\n"
+                    f"REQUIRED data sources (use ONLY these): {sources_str}\n\n"
+                    "Search thoroughly and return your findings in the required format."
+                )
+            else:
+                prompt = (
+                    f"Research task: {task}\n\n"
+                    "No specific source is required — search freely and use the most "
+                    "authoritative source available. Report which source you used.\n\n"
+                    "Return your findings in the required format."
+                )
+
+            try:
+                result = await _run_subagent(
+                    prompt=prompt,
+                    system_prompt=WEB_AGENT_PROMPT,
+                    model="claude-opus-4-7",
+                    effort=effort,
+                    max_turns=20,
+                    allowed_tools=_WEB_AGENT_TOOLS,
+                    mcp_server=None,
+                    cwd=cwd,
+                )
+            except Exception as e:
+                import traceback
+                return {"content": [{"type": "text", "text": f"Web search subagent error: {e}\n{traceback.format_exc()}"}], "is_error": True}
+
+            return {"content": [{"type": "text", "text": result}]}
+
+        tools.append(run_web_search_subagent)
 
         return create_sdk_mcp_server(_MCP_SERVER_NAME, tools=tools)
 
