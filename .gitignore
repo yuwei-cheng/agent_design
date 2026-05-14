@@ -5,6 +5,7 @@ __pycache__/
 *.pyo
 .ipynb_checkpoints/
 output/logs/
+output/*.jsonl
 basic_llm/
 setup.sh
 submit_eval.sh
