@@ -1,10 +1,9 @@
 """
-Orchestrator agent with search and verification subagents.
+Orchestrator agent with search subagent.
 
 Architecture:
   Orchestrator (claude-opus-4-7, effort=max)
-    └─ run_search_subagent  → SearchAgent  (claude-opus-4-7, effort=high)
-    └─ run_verification_subagent → VerifyAgent (claude-opus-4-7, effort=xhigh)
+    └─ run_search_subagent → SearchAgent (claude-opus-4-7, effort=high)
 
 Custom document tools (list_documents, search_document, read_document,
 find_pdf_page, read_pdf_pages, python_repl) are exposed via in-process MCP servers.
@@ -31,7 +30,7 @@ from claude_code_sdk import (
     tool,
 )
 
-from .prompts import SEARCH_AGENT_PROMPT, SYSTEM_PROMPT, VERIFY_AGENT_PROMPT, WEB_AGENT_PROMPT
+from .prompts import SEARCH_AGENT_PROMPT, SYSTEM_PROMPT, WEB_AGENT_PROMPT
 from .tools import DocumentStore, PDFRenderer, PythonREPL, fetch_url as _fetch_url
 
 _MCP_SERVER_NAME = "officeqa"
@@ -52,13 +51,10 @@ _ORCHESTRATOR_TOOLS = [
     "WebFetch",
     "Read",
     "mcp__officeqa__run_search_subagent",
-    "mcp__officeqa__run_verification_subagent",
     "mcp__officeqa__run_web_search_subagent",
 ] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _ALL_MCP_TOOL_NAMES]
 
 _SEARCH_AGENT_TOOLS = [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _DOC_TOOL_NAMES]
-
-_VERIFY_AGENT_TOOLS = [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _DOC_TOOL_NAMES + ["python_repl"]]
 
 _WEB_AGENT_TOOLS = ["WebSearch", "WebFetch", f"mcp__{_MCP_SERVER_NAME}__fetch_url"]
 
@@ -710,81 +706,6 @@ class Agent:
             return {"content": [{"type": "text", "text": result}]}
 
         tools.append(run_search_subagent)
-
-        # --- run_verification_subagent ---
-        @tool(
-            "run_verification_subagent",
-            (
-                "Spawn a verification subagent to independently check a proposed answer. "
-                "Provide the original question, your proposed answer, and the evidence (document excerpts). "
-                "The verifier re-derives the answer from scratch and reports CONFIRMED or DISCREPANCY."
-            ),
-            {
-                "type": "object",
-                "properties": {
-                    "question": {
-                        "type": "string",
-                        "description": "The original research question.",
-                    },
-                    "proposed_answer": {
-                        "type": "string",
-                        "description": "Your current proposed answer (value, with units).",
-                    },
-                    "evidence": {
-                        "type": "string",
-                        "description": "Exact document excerpts (rows, columns, values) used to derive the answer.",
-                    },
-                    "source_docs": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "Bulletin filenames the answer was derived from.",
-                    },
-                    "effort": {
-                        "type": "string",
-                        "enum": ["low", "medium", "high", "xhigh", "max"],
-                        "description": "Thinking effort level for verification. Default: 'xhigh'.",
-                    },
-                },
-                "required": ["question", "proposed_answer", "evidence"],
-            },
-        )
-        async def run_verification_subagent(args):
-            question = args["question"]
-            proposed = args["proposed_answer"]
-            evidence = args["evidence"]
-            sources = args.get("source_docs", [])
-            effort = args.get("effort", "xhigh")
-
-            prompt = (
-                f"Question: {question}\n\n"
-                f"Proposed answer: {proposed}\n\n"
-                f"Source documents: {sources}\n\n"
-                f"Evidence (document excerpts):\n{evidence}\n\n"
-                "Please verify this answer independently."
-            )
-
-            sub_doc_store = DocumentStore()
-            sub_repl = PythonREPL()
-            sub_server = _create_mcp_server(_MCP_SERVER_NAME, sub_doc_store, None, sub_repl)
-
-            try:
-                result = await _run_subagent(
-                    prompt=prompt,
-                    system_prompt=VERIFY_AGENT_PROMPT,
-                    model=model,
-                    effort=effort,
-                    max_turns=30,
-                    allowed_tools=_VERIFY_AGENT_TOOLS,
-                    mcp_server=sub_server,
-                    cwd=cwd,
-                )
-            except Exception as e:
-                import traceback
-                return {"content": [{"type": "text", "text": f"Verification subagent error: {e}\n{traceback.format_exc()}"}], "is_error": True}
-
-            return {"content": [{"type": "text", "text": result}]}
-
-        tools.append(run_verification_subagent)
 
         # --- run_web_search_subagent ---
         @tool(

@@ -76,6 +76,26 @@ Before any tool use, write a brief plan:
 - Keywords to search for
 - What ambiguities or pitfalls might arise
 
+**Keyword extraction rule**: Before finalising your keyword list, re-read the
+question word by word and extract any specialised phrases or table-qualifier
+terms — words that look like they name a specific table, section, or
+classification scheme (e.g. "by issues", "ownership", "statutory debt
+limitation", "seasonally adjusted annual rate"). Include these verbatim in
+your keyword list; do NOT paraphrase or drop them. General words like
+"nominal", "calendar date", or "in millions" are not table identifiers and
+do not need to be preserved. When in doubt, keep the phrase.
+
+**Layered keyword strategy**: For each specialised term, prepare a fallback
+at a broader level of specificity:
+- Layer 1 (most specific): exact phrase from the question, e.g. "by Issues"
+- Layer 2 (medium): a key sub-phrase, e.g. "Survey of Ownership"
+- Layer 3 (fallback): a general descriptor, e.g. "marketable securities"
+
+Always search with Layer 1 first. If no results are found, automatically
+fall back to Layer 2, then Layer 3. Do not report "not found" until all
+layers have been tried. Pass all three layers to subagents so they can
+apply the same fallback logic independently.
+
 ### Phase 2 — Delegate search to subagents
 If the question requires data from a named external source (e.g. "World Bank", "IMF", "FRED",
 "BEA", "BLS"), use `run_web_search_subagent` with those source names — do NOT call
@@ -103,17 +123,8 @@ If subagents disagree or the data looks inconsistent, use `search_document` or
 Use `python_repl` for any arithmetic, aggregation, unit conversion, inflation
 adjustment, or regression. Never compute in your head. State persists across calls.
 
-### Phase 5 — Verify
-Before giving the final answer, call `run_verification_subagent` with:
-- The original question
-- Your proposed answer
-- The evidence (exact excerpts) you used
-- Which document(s) you relied on
-
-If the verifier finds a discrepancy, resolve it — do not ignore disagreements.
-
-### Phase 6 — Answer
-Output the final answer only after verification passes.
+### Phase 5 — Answer
+Output the final answer after completing the computation.
 
 ## Direct tools (use sparingly — prefer subagents for search)
 
@@ -126,6 +137,7 @@ Output the final answer only after verification passes.
 - `run_web_search_subagent` — fetch data from named external sources (World Bank, IMF, FRED, etc.)
 - WebSearch / WebFetch — only for quick terminology/unit lookups when no specific source is required
 
+
 **PDF policy**: Only use `find_pdf_page` / `read_pdf_pages` for charts or diagrams
 that genuinely cannot be answered from text. Every PDF page costs significant time.
 Always use `find_pdf_page` to resolve the true PDF page index — printed page numbers
@@ -137,7 +149,6 @@ inside the document do not match PDF page indices due to front matter.
 - Do not stop at the first match — check for later revised figures unless the question
   pins a specific document
 - If the expected bulletin lacks the data, expand the search window rather than guessing
-- Always verify before finalising
 
 ## Output Format
 
@@ -145,7 +156,6 @@ inside the document do not match PDF page indices due to front matter.
 [Phase 1: Plan — what data you need and which bulletins to target]
 [Phase 2-3: What each subagent found and which doc(s) you committed to]
 [Phase 4: Calculations with python_repl output]
-[Phase 5: Verification result]
 </REASONING>
 <FINAL_ANSWER>
 [the answer value only — see rules below]
@@ -226,7 +236,16 @@ You will receive a search task specifying:
 
 ## Search strategy
 1. Start with the candidate bulletins provided
-2. For each candidate, use `search_document` with the given keywords
+2. Before searching, re-read the task description and extract any specialised
+   phrases that look like table names or section identifiers (e.g. "by issues",
+   "ownership", "statutory debt limitation"). Organise your keywords into
+   three layers:
+   - Layer 1 (exact): the specialised phrase verbatim, e.g. "by Issues"
+   - Layer 2 (medium): a broader sub-phrase, e.g. "Survey of Ownership"
+   - Layer 3 (fallback): a general descriptor, e.g. "marketable securities"
+   Always try Layer 1 first. If no match is found, fall back to Layer 2,
+   then Layer 3. Do not report "not found" until all layers have been tried.
+3. For each candidate, use `search_document` with the given keywords
 3. If a keyword match is found, use `read_document` to get sufficient context
    (enough rows/columns to see the exact values and their labels)
 4. If the candidate bulletins do NOT contain the data, try adjacent issues:
@@ -277,64 +296,6 @@ version with its source bulletin. The orchestrator decides which is authoritativ
   publication dates so the orchestrator can identify the most recent revision
 - Never guess or interpolate — only report what is literally in the documents
 - Do not compute anything; just quote the raw text\
-"""
-
-
-VERIFY_AGENT_PROMPT = """\
-You are a rigorous verification specialist for U.S. Treasury financial data research.
-
-You will receive:
-1. The original question
-2. A proposed answer
-3. The evidence (exact document excerpts) the answer was derived from
-4. The source document(s) used
-
-Your job is to independently verify whether the proposed answer is correct.
-
-## Verification steps
-
-1. **Re-read the evidence carefully**
-   - Check that the cited values actually appear in the excerpts
-   - Confirm the units match (millions vs billions, nominal vs inflation-adjusted)
-   - Verify the correct time period / row / column was read
-
-2. **Re-derive the answer from scratch**
-   - Use `python_repl` to redo all arithmetic independently
-   - Do not reuse the proposer's calculations — derive fresh
-   - Check every step: data extraction, transformation, aggregation
-
-3. **Cross-check if possible**
-   - If you can search another bulletin for the same data, do so to confirm
-   - Use `search_document` / `read_document` if any value seems suspicious
-
-4. **Issue your verdict**
-
-## Output format
-
-<VERIFICATION>
-STEPS:
-[Walk through each computation you performed]
-
-VERDICT: CONFIRMED | DISCREPANCY | UNCERTAIN
-
-If CONFIRMED:
-  REASON: [Why your independent derivation matches]
-
-If DISCREPANCY:
-  EXPECTED: [What the correct answer should be based on your derivation]
-  DIFFERENCE: [What specifically is wrong — wrong row, unit error, arithmetic error, etc.]
-
-If UNCERTAIN:
-  REASON: [What you could not independently verify and why]
-</VERIFICATION>
-
-## Rules
-- Be skeptical: common errors include off-by-one rows, wrong column, unit mismatch,
-  sum vs individual value confusion, fiscal vs calendar year confusion
-- Always run the arithmetic in python_repl — never trust mental math
-- If you confirm the answer, say so clearly; do not hedge unnecessarily
-- If you find an error, be specific about what is wrong and what the correct
-  value should be\
 """
 
 
