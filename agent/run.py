@@ -14,6 +14,7 @@ import asyncio
 import csv
 import json
 import os
+import random
 import re
 import sys
 import traceback
@@ -35,6 +36,8 @@ DEFAULT_MODEL = "claude-opus-4-7"
 DEFAULT_EFFORT = "max"
 DEFAULT_OUTPUT = os.path.join(os.path.dirname(__file__), "results_agent.jsonl")
 DEFAULT_CONCURRENCY = 10
+DEFAULT_MAX_SUBAGENTS = 5
+DEFAULT_TRACE_DIR: str | None = None
 
 
 def extract_final_answer(text: str) -> str:
@@ -87,28 +90,43 @@ async def run_one(
     effort: str,
     tolerance: float,
     retry_delay: float,
+    trace_dir: str | None,
+    max_subagents: int,
 ) -> dict:
     async with sem:
         uid = row["uid"]
         question = row["question"]
         ground_truth = row["answer"]
 
-        # Each question gets its own Agent so PythonREPL state is isolated.
-        agent = Agent(model=model, effort=effort, max_turns=80)
+        def _make_agent():
+            trace_path = (
+                str(Path(trace_dir) / f"{uid}_trace.jsonl") if trace_dir else None
+            )
+            return Agent(model=model, effort=effort, max_turns=80, max_subagents=max_subagents, uid=uid, trace_path=trace_path)
 
-        try:
-            raw_response = await agent._run_async(question)
-            predicted = extract_final_answer(raw_response)
-            score = score_answer(ground_truth, predicted, tolerance=tolerance)
-            status = "ok"
-            error = None
-        except Exception:
-            raw_response = ""
-            predicted = ""
-            score = 0.0
-            status = "error"
-            error = traceback.format_exc()
-            await asyncio.sleep(retry_delay)
+        # Each question gets its own Agent so PythonREPL state is isolated.
+        agent = _make_agent()
+
+        max_retries = 4
+        for attempt in range(max_retries):
+            try:
+                raw_response = await agent._run_async(question)
+                predicted = extract_final_answer(raw_response)
+                score = score_answer(ground_truth, predicted, tolerance=tolerance)
+                status = "ok"
+                error = None
+                break
+            except Exception:
+                error = traceback.format_exc()
+                if attempt < max_retries - 1:
+                    wait = min(60.0, retry_delay * (2 ** attempt)) + random.uniform(0, 1)
+                    await asyncio.sleep(wait)
+                    agent = _make_agent()  # fresh agent resets REPL state and subagent semaphore
+                else:
+                    raw_response = ""
+                    predicted = ""
+                    score = 0.0
+                    status = "error"
 
         result = {
             "uid": uid,
@@ -147,10 +165,15 @@ async def run_async(
     resume: bool,
     retry_delay: float,
     concurrency: int,
+    trace_dir: str | None,
+    max_subagents: int,
 ) -> None:
     questions = load_questions(DATA_PATH, difficulty=difficulty, limit=limit)
     done_uids = load_done_uids(output_path) if resume else set()
     pending = [q for q in questions if q["uid"] not in done_uids]
+
+    if trace_dir:
+        Path(trace_dir).mkdir(parents=True, exist_ok=True)
 
     print(f"Model: {model} | Effort: {effort} | Total: {len(questions)} | Pending: {len(pending)} | Concurrency: {concurrency}")
 
@@ -161,7 +184,7 @@ async def run_async(
 
     with open(output_path, "a", encoding="utf-8") as out_f:
         tasks = [
-            run_one(row, sem, out_f, file_lock, completed, total, model, effort, tolerance, retry_delay)
+            run_one(row, sem, out_f, file_lock, completed, total, model, effort, tolerance, retry_delay, trace_dir, max_subagents)
             for row in pending
         ]
         await asyncio.gather(*tasks)
@@ -180,8 +203,10 @@ def run(
     resume: bool,
     retry_delay: float,
     concurrency: int,
+    trace_dir: str | None,
+    max_subagents: int,
 ) -> None:
-    asyncio.run(run_async(output_path, model, effort, tolerance, difficulty, limit, resume, retry_delay, concurrency))
+    asyncio.run(run_async(output_path, model, effort, tolerance, difficulty, limit, resume, retry_delay, concurrency, trace_dir, max_subagents))
 
 
 def main() -> None:
@@ -237,6 +262,17 @@ def main() -> None:
         default=DEFAULT_CONCURRENCY,
         help=f"Number of questions to run in parallel (default: {DEFAULT_CONCURRENCY})",
     )
+    parser.add_argument(
+        "--trace-dir",
+        default=DEFAULT_TRACE_DIR,
+        help="Directory to write per-question trace JSONL files (default: no tracing)",
+    )
+    parser.add_argument(
+        "--max-subagents",
+        type=int,
+        default=DEFAULT_MAX_SUBAGENTS,
+        help=f"Max subagents running concurrently per question (default: {DEFAULT_MAX_SUBAGENTS})",
+    )
     args = parser.parse_args()
 
     run(
@@ -249,6 +285,8 @@ def main() -> None:
         resume=args.resume,
         retry_delay=args.retry_delay,
         concurrency=args.concurrency,
+        trace_dir=args.trace_dir,
+        max_subagents=args.max_subagents,
     )
 
 

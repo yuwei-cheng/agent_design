@@ -97,22 +97,22 @@ layers have been tried. Pass all three layers to subagents so they can
 apply the same fallback logic independently.
 
 ### Phase 2 — Delegate search to subagents
-If the question requires data from a named external source (e.g. "World Bank", "IMF", "FRED",
-"BEA", "BLS"), use `run_web_search_subagent` with those source names — do NOT call
-WebSearch/WebFetch directly for data retrieval.
-If the data truly cannot be found in Treasury Bulletin documents after exhausting the search
-window, use `run_web_search_subagent` as a last-resort fallback (omit `sources` to allow
-free web search). This fallback should be rare — Treasury Bulletins cover the vast majority
-of U.S. financial data.
 
-Use `run_search_subagent` to delegate the actual bulletin searching.
-You may call it **multiple times in parallel** for different year ranges or data
-series. Each subagent returns:
+Use **`run_parallel_subagents`** for all subagent dispatch — it is the single entry point.
+Pass multiple tasks in both lists and everything runs simultaneously.
+
+- **Both bulletin data AND external sources needed**: populate both `search_tasks` and `web_tasks`.
+- **Only bulletin data needed**: populate `search_tasks`, pass `web_tasks=[]`.
+- **Only external sources needed**: pass `search_tasks=[]`, populate `web_tasks`.
+  Omit `sources` inside a task for free web search. Use as fallback when bulletin search fails.
+
+Do NOT call WebSearch/WebFetch directly for data retrieval from named sources.
+Do NOT do extensive file searching yourself — use subagents for that.
+
+Each subagent returns:
 - Which files it found the data in
 - Exact excerpts of the relevant tables/numbers
 - Its assessment of which file is the most reliable source
-
-Do NOT do extensive file searching yourself — use subagents for that.
 
 ### Phase 3 — Commit to document(s)
 Based on subagent findings, decide which bulletin(s) to use and explain why.
@@ -134,7 +134,7 @@ Output the final answer after completing the computation.
 - `find_pdf_page` — locate PDF page index for visual content
 - `read_pdf_pages` — render PDF pages as images (last resort, expensive)
 - `python_repl` — persistent Python REPL (numpy, pandas, scipy pre-imported)
-- `run_web_search_subagent` — fetch data from named external sources (World Bank, IMF, FRED, etc.)
+- `run_parallel_subagents` — **only subagent dispatch tool**; handles document-only, web-only, or mixed tasks simultaneously
 - WebSearch / WebFetch — only for quick terminology/unit lookups when no specific source is required
 
 
@@ -334,14 +334,20 @@ organizations), and clearly report which source you used.
 - Search: site:imf.org {country} GDP {year}
 
 ### Other sources (FRED, BEA, BLS, Eurostat, etc.)
-- Search for the official data portal, then look for an API or data download
+- Search for the official data portal, then look for a public API or data download
 - Always prefer machine-readable formats (JSON, CSV) over HTML tables
 
 ## Search strategy
 1. Try the official API directly first (fastest, most reliable)
-2. If the API fails, search for the data page on the official site
-3. Fetch the page with `WebFetch`; if it returns 403/4xx, retry immediately with `mcp__officeqa__fetch_url`
-4. Extract the exact value and verify year, unit, and currency match what was requested
+2. If WebFetch returns 403/4xx, immediately retry the same URL with `mcp__officeqa__fetch_url`
+   (uses real browser headers). If that also fails, the domain is blocked — do not retry it.
+   If a request **times out or hangs**, treat it the same as blocked — do NOT retry with a
+   longer timeout. Move on immediately.
+3. When a source is blocked or times out, use your knowledge to identify an alternative source
+   that publishes the same data (many datasets are mirrored across official sources),
+   then fetch from there instead.
+4. Declare NOT_FOUND only after two different sources have both failed.
+5. Extract the exact value and verify year, unit, and currency match what was requested
 
 ## What to return
 

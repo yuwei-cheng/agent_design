@@ -15,9 +15,8 @@ import traceback
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-import requests as _requests
-
 import fitz  # PyMuPDF — renders PDFs in-process, no external binary needed
+import requests as _requests
 
 TRANSFORMED_DIR = (
     Path(__file__).parents[2]
@@ -43,40 +42,6 @@ _MAX_WINDOWS = 10
 
 
 _MAX_REPL_OUTPUT = 5000
-
-_MAX_FETCH_BYTES = 80000
-
-_BROWSER_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-    ),
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.9",
-    "Accept-Encoding": "gzip, deflate, br",
-    "Connection": "keep-alive",
-    "DNT": "1",
-}
-
-
-def fetch_url(url: str, timeout: int = 20) -> str:
-    """Fetch a URL using browser-like headers to bypass simple bot-blocks (e.g. 403)."""
-    try:
-        resp = _requests.get(
-            url,
-            headers=_BROWSER_HEADERS,
-            timeout=timeout,
-            allow_redirects=True,
-        )
-        resp.raise_for_status()
-        text = resp.text
-        if len(text) > _MAX_FETCH_BYTES:
-            text = text[:_MAX_FETCH_BYTES] + "\n[content truncated]"
-        return text
-    except _requests.HTTPError as e:
-        return f"HTTP error {e.response.status_code}: {e}"
-    except _requests.RequestException as e:
-        return f"Request failed: {e}"
 
 # Substrings that indicate bulk filesystem scanning — blocked in the REPL.
 _REPL_BLOCKED = ("glob", "os.listdir", "os.walk", "os.scandir", "subprocess")
@@ -355,3 +320,36 @@ def _year_of(filename: str) -> int:
     """Extract year from treasury_bulletin_YYYY_MM.txt."""
     m = re.search(r"_(\d{4})_", filename)
     return int(m.group(1)) if m else 0
+
+
+_MAX_FETCH_BYTES = 80_000
+
+_BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+        "(KHTML, like Gecko) Version/16.0 Safari/605.1.15"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.5",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Connection": "keep-alive",
+    "DNT": "1",
+}
+
+
+def fetch_url(url: str, timeout: int = 20, referer: str | None = None) -> str:
+    """Fetch a URL using browser-like headers to bypass simple bot-blocks (e.g. 403)."""
+    headers = dict(_BROWSER_HEADERS)
+    if referer:
+        headers["Referer"] = referer
+    try:
+        resp = _requests.get(url, headers=headers, timeout=timeout, allow_redirects=True)
+        resp.raise_for_status()
+        text = resp.text
+        if len(text) > _MAX_FETCH_BYTES:
+            text = text[:_MAX_FETCH_BYTES] + "\n[content truncated]"
+        return text
+    except _requests.HTTPError as e:
+        return f"HTTP error {e.response.status_code}: {e}"
+    except _requests.RequestException as e:
+        return f"Request failed: {e}"
