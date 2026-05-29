@@ -8,7 +8,9 @@ Files are named treasury_bulletin_YYYY_MM.txt and span 1939–2025.
 """
 
 import bisect
+import datetime
 import io
+import json
 import re
 import subprocess
 import traceback
@@ -48,6 +50,7 @@ _REPL_BLOCKED = ("glob", "os.listdir", "os.walk", "os.scandir", "subprocess")
 
 
 class PythonREPL:
+    
     """Persistent, stateful Python execution environment for numerical work."""
 
     def __init__(self):
@@ -286,6 +289,39 @@ class PDFRenderer:
             + "\n\n".join(hits)
         )
 
+    def crop_region(
+        self,
+        filename: str,
+        page: int,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        dpi: int = 216,
+    ) -> Path:
+        """Render a cropped region of a PDF page at higher resolution.
+
+        Coordinates are normalised (0.0–1.0) relative to the full page dimensions.
+        Renders directly at the requested DPI (no PIL upscaling), so detail is real.
+        """
+        pdf_path = _resolve_pdf_path(filename, self._dir)
+        doc = fitz.open(str(pdf_path))
+        pg = doc[page - 1]
+        r = pg.rect  # full page rect in PDF points
+        clip = fitz.Rect(
+            r.x0 + x0 * r.width,
+            r.y0 + y0 * r.height,
+            r.x0 + x1 * r.width,
+            r.y0 + y1 * r.height,
+        )
+        mat = fitz.Matrix(dpi / 72, dpi / 72)
+        pix = pg.get_pixmap(matrix=mat, clip=clip)
+        tag = f"{int(x0*100)}_{int(y0*100)}_{int(x1*100)}_{int(y1*100)}"
+        out_path = TMP_DIR / f"officeqa_{pdf_path.stem}_p{page}_crop_{tag}.jpg"
+        pix.save(str(out_path))
+        doc.close()
+        return out_path
+
     def render_pages(self, filename: str, pages: list[int]) -> list[dict]:
         """Render pages to JPEG and return their paths as text.
 
@@ -326,30 +362,157 @@ _MAX_FETCH_BYTES = 80_000
 
 _BROWSER_HEADERS = {
     "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
-        "(KHTML, like Gecko) Version/16.0 Safari/605.1.15"
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     ),
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.5",
-    "Accept-Encoding": "gzip, deflate, br",
+    "Accept-Encoding": "gzip, deflate",
     "Connection": "keep-alive",
     "DNT": "1",
 }
 
+_PLAIN_HEADERS = {
+    "User-Agent": "python-requests/officeqa",
+    "Accept": "*/*",
+}
 
-def fetch_url(url: str, timeout: int = 20, referer: str | None = None) -> str:
-    """Fetch a URL using browser-like headers to bypass simple bot-blocks (e.g. 403)."""
-    headers = dict(_BROWSER_HEADERS)
+
+def _truncate_fetch_text(text: str) -> str:
+    if len(text) > _MAX_FETCH_BYTES:
+        return text[:_MAX_FETCH_BYTES] + "\n[content truncated]"
+    return text
+
+
+def _request_text(url: str, headers: dict, timeout: int) -> str:
+    resp = _requests.get(url, headers=headers, timeout=timeout, allow_redirects=True)
+    resp.raise_for_status()
+    return _truncate_fetch_text(resp.text)
+
+
+def fetch_url(url: str, timeout: int = 5, referer: str | None = None) -> str:
+    """Fetch a URL using browser-like headers, then plain headers if needed."""
+    browser_headers = dict(_BROWSER_HEADERS)
     if referer:
-        headers["Referer"] = referer
-    try:
-        resp = _requests.get(url, headers=headers, timeout=timeout, allow_redirects=True)
-        resp.raise_for_status()
-        text = resp.text
-        if len(text) > _MAX_FETCH_BYTES:
-            text = text[:_MAX_FETCH_BYTES] + "\n[content truncated]"
-        return text
-    except _requests.HTTPError as e:
-        return f"HTTP error {e.response.status_code}: {e}"
-    except _requests.RequestException as e:
-        return f"Request failed: {e}"
+        browser_headers["Referer"] = referer
+
+    errors = []
+    for label, headers in (("browser_headers", browser_headers), ("plain_headers", _PLAIN_HEADERS)):
+        try:
+            text = _request_text(url, headers=headers, timeout=timeout)
+            return f"[fetch_url succeeded with {label}]\n{text}"
+        except _requests.HTTPError as e:
+            errors.append(f"{label}: HTTP error {e.response.status_code}: {e}")
+        except _requests.exceptions.Timeout:
+            errors.append(f"{label}: TIMEOUT after {timeout}s")
+        except _requests.RequestException as e:
+            errors.append(f"{label}: Request failed: {e}")
+
+    return (
+        "FETCH_FAILED: both browser_headers and plain_headers failed. "
+        "Treat this domain as blocked for this question; do NOT retry this URL "
+        "or close variants. Move on to a different source.\n"
+        + "\n".join(errors)
+    )
+
+
+def write_plan(args: dict, cwd: str, uid: str | None = None) -> str:
+    """Write a structured research plan to plans/{uid}_plan.md and return the path."""
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    plans_dir = Path(__file__).parent / "plans"
+    plans_dir.mkdir(parents=True, exist_ok=True)
+
+    plan_filename = f"{uid}_plan.md" if uid else f"plan_{timestamp}.md"
+    plan_path = plans_dir / plan_filename
+
+    keywords = args.get("keywords", {})
+
+    def _fmt_list(items):
+        return "\n".join(f"- {k}" for k in items) if items else "*(none)*"
+
+    candidates = args.get("candidate_bulletins", [])
+    candidates_str = "\n".join(f"- {b}" for b in candidates) if candidates else "*(none specified)*"
+
+    semantic = args.get("semantic_plan") or {}
+
+    # Fallback: agent sometimes embeds semantic_plan as a raw JSON string inside
+    # pitfalls (e.g. "</pitfalls>\n<parameter name="semantic_plan">{...}").
+    # Detect and extract it so the section is still rendered correctly.
+    if not semantic:
+        pitfalls_raw = args.get("pitfalls", "") or ""
+        _sp_match = re.search(r'<parameter name=["\']semantic_plan["\']>\s*(\{.*)', pitfalls_raw, re.DOTALL)
+        if _sp_match:
+            try:
+                semantic = json.loads(_sp_match.group(1).split("</parameter>")[0].strip())
+                # Strip the embedded tag (and any stray XML closing tags) from pitfalls.
+                cleaned = pitfalls_raw[:_sp_match.start()].rstrip()
+                cleaned = re.sub(r"</?[a-zA-Z_]+>$", "", cleaned).rstrip()
+                args = {**args, "pitfalls": cleaned}
+            except (json.JSONDecodeError, ValueError):
+                pass
+
+    def _semantic_field(key: str, label: str) -> str:
+        val = semantic.get(key, "")
+        return f"**{label}**: {val}" if val else f"**{label}**: *(not specified)*"
+
+    semantic_section = ""
+    if semantic:
+        semantic_section = f"""
+## Semantic Calculation Plan
+
+{_semantic_field("source_measure",           "Source measure")}
+{_semantic_field("operation",                "Operation")}
+{_semantic_field("formula",                  "Formula")}
+{_semantic_field("baseline_or_denominator",  "Baseline / denominator")}
+{_semantic_field("time_period_interpretation","Time period interpretation")}
+{_semantic_field("unit_conversion",          "Unit conversion")}
+{_semantic_field("forbidden_interpretations","Forbidden interpretations")}
+"""
+
+    content = f"""# Research Plan
+
+**UID**: {uid or "unknown"}
+**Timestamp**: {timestamp}
+
+## Data Needed
+
+{args.get("data_needed", "")}
+
+## Task Type
+
+{args.get("task_type", "")}
+
+## Bulletin Strategy
+
+{args.get("bulletin_strategy", "")}
+
+### Candidate Bulletins
+
+{candidates_str}
+
+## Keywords
+
+### Layer 1 — exact phrases from question
+{_fmt_list(keywords.get("layer1", []))}
+
+### Layer 2 — broader sub-phrases
+{_fmt_list(keywords.get("layer2", []))}
+
+### Layer 3 — general descriptors (fallback)
+{_fmt_list(keywords.get("layer3", []))}
+{semantic_section}
+## Computation Steps
+
+{args.get("computation_steps", "")}
+
+## Potential Pitfalls
+
+{args.get("pitfalls", "*(none specified)*")}
+
+## External Sources
+
+{args.get("external_sources", "*(none — bulletin data expected to be sufficient)*")}
+"""
+    plan_path.write_text(content, encoding="utf-8")
+    return str(plan_path), content

@@ -1,0 +1,1605 @@
+name: finance_terminology_dictionary
+version: 1.0.0
+purpose: Reusable finance, accounting, statistics, unit, and time-period terminology rules for agents answering
+  quantitative finance questions. 
+recommended_agent_workflow:
+- Extract finance/accounting/statistical/unit/time-period terms from the question.
+- Look up exact and alias matches in this dictionary before retrieving data or calculating.
+- 'Build a semantic calculation plan: source_measure, operation, formula, baseline/denominator, unit conversion,
+  time period, rounding, and forbidden interpretations.'
+- Apply global precedence and confusion-pair rules when terms conflict.
+- Run the validation checks for each matched term before producing the final answer.
+semantic_plan_schema:
+  source_measure: What financial/statistical quantity is being measured or transformed.
+  operation: The requested calculation or transformation.
+  formula: The exact formula selected from the dictionary or source definition.
+  baseline_or_denominator: Reference value used for ratios, shares, percent changes, or relative differences.
+  time_period_interpretation: Calendar/fiscal/inclusive/exclusive/monthly/annual interpretation.
+  unit_conversion: Any scaling, currency, percent/decimal, percentage-point, or basis-point conversion.
+  rounding_rule: The requested output precision, if specified.
+  forbidden_interpretations: Nearby concepts that must not be substituted.
+global_precedence_rules:
+- id: relative_difference_overrides_plain_percentage_points_when_both_present
+  when_all_present:
+  - relative difference
+  - percentage points
+  action: Use a relative-difference calculation with a baseline denominator. Treat percentage points as rate-unit
+    wording unless the question only asks for a percentage-point difference.
+  validation_checks:
+  - Confirm the result was divided by a baseline/reference value.
+  - Confirm the result was not computed as simple rate_2 - rate_1.
+- id: percent_change_overrides_plain_difference
+  when_any_present:
+  - percent change
+  - percentage change
+  - growth rate
+  - relative change
+  action: Use (new_value - old_value) / old_value, not new_value - old_value.
+  validation_checks:
+  - Confirm the denominator is the baseline or earlier value.
+- id: percentage_points_mean_subtraction_unless_relative_or_percent_change
+  when_any_present:
+  - percentage point
+  - percentage points
+  - pp
+  unless_present:
+  - relative difference
+  - relative change
+  - percent change
+  - percentage change
+  action: Subtract the two percentages/rates directly and report percentage points.
+- id: yield_is_not_automatically_return
+  when_any_present:
+  - yield
+  - yields
+  - bond yield
+  - Treasury yield
+  - corporate bond yield
+  action: Use yield levels directly for questions about yields, spreads, averages, variances, correlations, or risk
+    over yield observations. Do not transform yields into realized returns unless the question explicitly requests
+    a return, log return, price return, or total return transformation.
+  validation_checks:
+  - Identify whether the source measure is a yield level or an investment value/price series.
+  - Only convert percent to decimal when required by the selected formula.
+- id: explicit_log_terms_override_simple_return
+  when_any_present:
+  - log return
+  - logarithmic return
+  - log growth
+  - continuously compounded
+  action: Use ln(value_t / value_t_minus_1), not (value_t - value_t_minus_1) / value_t_minus_1.
+- id: nominal_means_no_inflation_adjustment
+  when_any_present:
+  - nominal
+  - current dollars
+  - reported dollars
+  action: Do not CPI-adjust or inflation-adjust unless the question explicitly asks for real, constant, or CPI-adjusted
+    dollars.
+- id: real_or_cpi_adjusted_requires_inflation_adjustment
+  when_any_present:
+  - real dollars
+  - constant dollars
+  - inflation-adjusted
+  - CPI-adjusted
+  action: Apply the CPI/inflation adjustment specified by the source or question.
+- id: population_std_uses_n_sample_std_uses_n_minus_1
+  when_any_present:
+  - population standard deviation
+  - sample standard deviation
+  - population variance
+  - sample variance
+  action: Use denominator n for population; use denominator n - 1 for sample.
+- id: calendar_year_not_fiscal_year
+  when_any_present:
+  - calendar year
+  - fiscal year
+  action: Calendar year means Jan 1-Dec 31; fiscal year follows the reporting entity's accounting year definition.
+- id: stock_vs_flow_check
+  when_any_present:
+  - debt
+  - deficit
+  - outstanding
+  - outlays
+  - receipts
+  action: Distinguish stock variables measured at a point in time from flow variables measured over a period.
+confusion_pairs:
+- pair:
+  - yield
+  - return
+  rule: Yield is a quoted rate/level; return is realized change in investment value. Do not substitute one for the
+    other unless an explicit transformation is requested.
+- pair:
+  - percent change
+  - percentage-point difference
+  rule: Percent change divides by a baseline; percentage-point difference is arithmetic subtraction between percentages/rates.
+- pair:
+  - relative difference
+  - absolute difference
+  rule: Relative difference requires a denominator/reference value; absolute difference is subtraction in original
+    units.
+- pair:
+  - nominal dollars
+  - real dollars
+  rule: Nominal dollars are unadjusted; real dollars are inflation-adjusted to a target period.
+- pair:
+  - calendar year
+  - fiscal year
+  rule: Calendar year is January-December; fiscal year follows the source's accounting-year definition.
+- pair:
+  - annual total
+  - annual average
+  rule: Total is a sum over the period; average is sum divided by the number of observations.
+- pair:
+  - geometric mean
+  - arithmetic mean
+  rule: Geometric mean is multiplicative and is often appropriate for growth/returns; arithmetic mean is additive.
+- pair:
+  - population standard deviation
+  - sample standard deviation
+  rule: Population uses denominator n; sample uses denominator n - 1.
+- pair:
+  - correlation
+  - regression slope
+  rule: Correlation is unitless and bounded from -1 to 1; slope has units and measures y-change per x-unit.
+- pair:
+  - debt
+  - deficit
+  rule: Debt is a stock/outstanding balance; deficit is a flow over a period.
+- pair:
+  - receipts
+  - outlays
+  rule: Receipts are inflows/revenues; outlays are spending/payments.
+- pair:
+  - claims
+  - liabilities
+  rule: Claims are amounts owed to the reporting entity; liabilities are amounts the reporting entity owes.
+- pair:
+  - redemption amount
+  - redemption rate
+  rule: Redemption amount is a dollar/value flow; redemption rate divides redemptions by a relevant outstanding
+    balance.
+- pair:
+  - basis points
+  - percent
+  rule: 1 basis point = 0.01 percentage points = 0.0001 as a decimal rate.
+entries:
+- id: fixed_income.average_amount_outstanding
+  canonical_term: average amount outstanding
+  category: fixed_income
+  priority: high
+  aliases:
+  - average outstanding
+  - average debt outstanding
+  - average balance outstanding
+  meaning: Average outstanding balance over a period.
+  rules:
+  - Use as denominator when the question asks for flows relative to average outstanding amount.
+  do_not_confuse_with:
+  - end-of-period outstanding
+  - beginning outstanding
+  validation_checks:
+  - Confirm whether average is provided or must be computed.
+- id: fixed_income.coupon_rate
+  canonical_term: coupon rate
+  category: fixed_income
+  priority: medium
+  aliases:
+  - coupon
+  - interest coupon
+  - nominal coupon
+  meaning: Contractual annual interest rate paid on a bond's face value.
+  formulas:
+    annual_coupon_payment: coupon_rate * face_value
+  do_not_confuse_with:
+  - yield
+  - realized return
+  validation_checks:
+  - Confirm coupon frequency if payment amount per period is needed.
+- id: fixed_income.debt_outstanding
+  canonical_term: debt outstanding
+  category: fixed_income
+  priority: high
+  aliases:
+  - amount outstanding
+  - outstanding debt
+  - securities outstanding
+  - outstanding balance
+  meaning: Amount of debt still unpaid or held by investors at a point in time.
+  do_not_confuse_with:
+  - new issuance
+  - redemptions
+  - receipts
+  validation_checks:
+  - Treat as stock variable measured at a point in time unless source says average outstanding.
+- id: fixed_income.issuance
+  canonical_term: issuance
+  category: fixed_income
+  priority: medium
+  aliases:
+  - new issues
+  - gross issuance
+  - issued amount
+  meaning: New debt or securities created/sold during a period.
+  do_not_confuse_with:
+  - redemptions
+  - outstanding balance
+  - net issuance
+  validation_checks:
+  - Treat as a flow over a period.
+- id: fixed_income.log_return
+  canonical_term: log return
+  category: fixed_income
+  priority: high
+  aliases:
+  - logarithmic return
+  - continuously compounded return
+  - log growth rate
+  meaning: Natural log of the ratio between current and previous values.
+  formulas:
+    log_return: ln(value_t / value_t_minus_1)
+  do_not_confuse_with:
+  - simple return
+  - arithmetic difference
+  validation_checks:
+  - Values must be positive.
+  - Use natural log unless another base is specified.
+- id: fixed_income.maturity
+  canonical_term: maturity
+  category: fixed_income
+  priority: medium
+  aliases:
+  - maturity date
+  - due date
+  - term to maturity
+  meaning: Date when principal is due to be repaid, or length of time until repayment.
+  rules:
+  - If grouping by year of maturity, classify by maturity date/year, not issue date.
+  do_not_confuse_with:
+  - issue date
+  - settlement date
+- id: fixed_income.net_issuance
+  canonical_term: net issuance
+  category: fixed_income
+  priority: medium
+  aliases:
+  - net borrowing
+  - net new issues
+  meaning: Issuance net of redemptions/repayments over a period.
+  formulas:
+    net_issuance: issuance - redemptions
+  do_not_confuse_with:
+  - gross issuance
+  - debt outstanding
+- id: fixed_income.par_value
+  canonical_term: par value
+  category: fixed_income
+  priority: medium
+  aliases:
+  - face value
+  - principal amount
+  - par amount
+  - maturity value
+  meaning: The stated principal amount of a bond or debt instrument.
+  do_not_confuse_with:
+  - market value
+  - book value
+  - price
+  validation_checks:
+  - Confirm whether values are quoted per 100 par or total par amount.
+- id: fixed_income.redemption
+  canonical_term: redemption
+  category: fixed_income
+  priority: high
+  aliases:
+  - redemptions
+  - redeemed amount
+  - repayment
+  - retirement of debt
+  meaning: Debt or securities paid back, retired, or redeemed.
+  do_not_confuse_with:
+  - issuance
+  - outstanding amount
+  validation_checks:
+  - Treat as a flow over a period unless source says otherwise.
+- id: fixed_income.redemption_rate
+  canonical_term: redemption rate
+  category: fixed_income
+  priority: high
+  aliases:
+  - rate of redemption
+  - redemptions as a share of outstanding
+  meaning: Redemptions divided by a relevant outstanding balance or average outstanding balance.
+  formulas:
+    redemption_rate: redemptions / average_amount_outstanding
+  do_not_confuse_with:
+  - redemption amount
+  - outstanding amount
+  validation_checks:
+  - Confirm numerator is redemptions and denominator is the appropriate outstanding balance.
+- id: fixed_income.return
+  canonical_term: return
+  category: fixed_income
+  priority: high
+  aliases:
+  - investment return
+  - simple return
+  - holding-period return
+  - period return
+  meaning: Change in investment value over a period, scaled by the starting value, including income if applicable.
+  formulas:
+    total_return: (ending_value - beginning_value + income) / beginning_value
+    price_return: (ending_price - beginning_price) / beginning_price
+  unit_rule: Decimal internally unless percent output is requested.
+  do_not_confuse_with:
+  - yield level
+  - coupon rate
+  - discount rate
+  validation_checks:
+  - Confirm beginning value, ending value, and income/cash flows if total return is required.
+- id: fixed_income.simple_return
+  canonical_term: simple return
+  category: fixed_income
+  priority: high
+  aliases:
+  - arithmetic return
+  - simple percentage return
+  meaning: Return computed as change divided by beginning value.
+  formulas:
+    simple_return: (value_t - value_t_minus_1) / value_t_minus_1
+  do_not_confuse_with:
+  - log return
+  - yield
+  validation_checks:
+  - Confirm denominator is the prior-period value.
+- id: fixed_income.yield
+  canonical_term: yield
+  category: fixed_income
+  priority: high
+  aliases:
+  - bond yield
+  - Treasury yield
+  - corporate bond yield
+  - average yield
+  - discount rate
+  - interest yield
+  meaning: A quoted rate associated with a bond, debt instrument, or investment, usually expressed as a percent.
+  unit_rule: A value like 6.16 usually means 6.16%, not 6.16 as a decimal. Convert to decimal only when the downstream
+    formula requires it.
+  rules:
+  - A yield level is not automatically a realized return. Use yield values directly if the question asks about yield
+    level, average yield, yield spread, variance of yields, correlation of yields, or tail risk over yield observations.
+  do_not_confuse_with:
+  - realized return
+  - price return
+  - total return
+  - growth rate
+  validation_checks:
+  - Did the question ask for yield levels or returns?
+  - Was a return transformation explicitly requested?
+  - Are percent values converted correctly before formulas?
+- id: fixed_income.yield_spread
+  canonical_term: yield spread
+  category: fixed_income
+  priority: high
+  aliases:
+  - spread
+  - bond spread
+  - Treasury spread
+  - corporate-Treasury spread
+  - interest-rate spread
+  meaning: Difference between two yields, usually reported in percentage points or basis points.
+  formulas:
+    spread: yield_A - yield_B
+  unit_rule: Percentage points if yields are in percent; basis points if explicitly requested or conventional for
+    the context.
+  do_not_confuse_with:
+  - percent change in yield
+  - ratio of yields
+  validation_checks:
+  - Identify which yield is subtracted from which.
+- id: government_finance.cash_balance
+  canonical_term: cash balance
+  category: government_finance
+  priority: medium
+  aliases:
+  - balance
+  - fund balance
+  - year-end balance
+  meaning: Cash or account balance at a point in time.
+  do_not_confuse_with:
+  - receipts
+  - outlays
+  - net change
+  validation_checks:
+  - Treat as stock variable measured at a specific date.
+- id: government_finance.deficit
+  canonical_term: deficit
+  category: government_finance
+  priority: high
+  aliases:
+  - budget deficit
+  - federal deficit
+  meaning: Amount by which outlays exceed receipts over a period.
+  formulas:
+    deficit: outlays - receipts
+  do_not_confuse_with:
+  - debt
+  - surplus
+  - receipts minus outlays
+  validation_checks:
+  - Confirm sign convention. Some tables report deficit as negative surplus.
+- id: government_finance.gross_receipts
+  canonical_term: gross receipts
+  category: government_finance
+  priority: medium
+  aliases:
+  - gross revenue
+  - gross collections
+  meaning: Receipts before subtracting refunds or offsets.
+  do_not_confuse_with:
+  - net receipts
+- id: government_finance.net_receipts
+  canonical_term: net receipts
+  category: government_finance
+  priority: high
+  aliases:
+  - receipts net of refunds
+  - net tax receipts
+  - net collections
+  meaning: Gross receipts minus refunds or offsets.
+  formulas:
+    net_receipts: gross_receipts - refunds
+  do_not_confuse_with:
+  - gross receipts
+  validation_checks:
+  - Check whether source already reports net receipts.
+- id: government_finance.obligations
+  canonical_term: obligations
+  category: government_finance
+  priority: medium
+  aliases:
+  - budget obligations
+  - obligated amounts
+  meaning: Legally binding commitments to make future outlays.
+  do_not_confuse_with:
+  - outlays
+  - expenditures
+  validation_checks:
+  - Do not treat obligations as actual cash payments unless source defines them that way.
+- id: government_finance.outlays
+  canonical_term: outlays
+  category: government_finance
+  priority: high
+  aliases:
+  - federal outlays
+  - government outlays
+  - spending
+  - expenditures
+  - payments
+  meaning: Payments made by the government over a period.
+  do_not_confuse_with:
+  - obligations
+  - receipts
+  - deficit
+  validation_checks:
+  - Treat as a flow over a period.
+- id: government_finance.public_debt
+  canonical_term: public debt
+  category: government_finance
+  priority: high
+  aliases:
+  - federal debt
+  - government debt
+  - debt held by the public
+  - publicly held debt
+  meaning: Outstanding obligations of the government, usually a stock variable.
+  do_not_confuse_with:
+  - annual deficit
+  - annual outlays
+  - receipts
+  validation_checks:
+  - Treat as outstanding stock, not annual flow.
+- id: government_finance.receipts
+  canonical_term: receipts
+  category: government_finance
+  priority: high
+  aliases:
+  - revenue
+  - tax receipts
+  - collections
+  - government receipts
+  meaning: Money received by the government, usually from taxes or other inflows.
+  do_not_confuse_with:
+  - outlays
+  - refunds
+  - deficit
+  validation_checks:
+  - Treat as inflow over a period.
+- id: government_finance.refunds
+  canonical_term: refunds
+  category: government_finance
+  priority: medium
+  aliases:
+  - tax refunds
+  - refunded amounts
+  meaning: Amounts returned to taxpayers or payers, reducing net receipts when applicable.
+  do_not_confuse_with:
+  - receipts
+  - outlays
+- id: government_finance.surplus
+  canonical_term: surplus
+  category: government_finance
+  priority: high
+  aliases:
+  - budget surplus
+  meaning: Amount by which receipts exceed outlays over a period.
+  formulas:
+    surplus: receipts - outlays
+  do_not_confuse_with:
+  - deficit
+  - debt
+  validation_checks:
+  - Confirm sign convention.
+- id: government_finance.trust_fund
+  canonical_term: trust fund
+  category: government_finance
+  priority: medium
+  aliases:
+  - federal trust fund
+  - trust account
+  meaning: Government account used for designated programs or financing flows.
+  rules:
+  - For trust-fund questions, distinguish outlays, receipts, assets, balances, interest, and transfers.
+  validation_checks:
+  - Identify whether the question asks about flows during the year or year-end balance.
+- id: growth_compounding.cagr
+  canonical_term: CAGR
+  category: growth_compounding
+  priority: high
+  aliases:
+  - compound annual growth rate
+  - compound annualized growth rate
+  meaning: Constant annual growth rate from beginning value to ending value over N elapsed years.
+  formulas:
+    cagr: (ending_value / beginning_value) ** (1 / number_of_years) - 1
+  rules:
+  - Number of years is the elapsed interval, not necessarily the count of data points. From year A to year B generally
+    uses B - A years.
+  do_not_confuse_with:
+  - arithmetic average growth rate
+  - total percent change
+  validation_checks:
+  - Confirm beginning value, ending value, and elapsed years.
+  - Beginning and ending values should be positive for standard CAGR.
+- id: growth_compounding.annualized_return
+  canonical_term: annualized return
+  category: growth_compounding
+  priority: high
+  aliases:
+  - annualized growth
+  - annualized rate
+  - annual equivalent return
+  meaning: Converts a multi-period return into an equivalent one-year rate.
+  formulas:
+    annualized_return: (1 + total_return) ** (1 / years) - 1
+  do_not_confuse_with:
+  - simple average return
+  validation_checks:
+  - Confirm holding period in years.
+- id: growth_compounding.compounded_growth
+  canonical_term: compounded growth
+  category: growth_compounding
+  priority: medium
+  aliases:
+  - compounded
+  - compound return
+  - compound growth
+  meaning: Growth where each period builds on the prior period's value.
+  formulas:
+    ending_value: beginning_value * product(1 + period_returns)
+    total_return: product(1 + period_returns) - 1
+  do_not_confuse_with:
+  - arithmetic sum of returns
+  validation_checks:
+  - Use decimal returns in the product.
+- id: growth_compounding.growth_rate
+  canonical_term: growth rate
+  category: growth_compounding
+  priority: high
+  aliases:
+  - percentage growth
+  - percent increase
+  - percent decrease
+  meaning: Percent change from one period to another.
+  formulas:
+    growth_rate: (new_value - old_value) / old_value
+  do_not_confuse_with:
+  - absolute difference
+  - percentage-point difference
+  validation_checks:
+  - Confirm baseline denominator.
+- id: international_finance.balance_of_payments
+  canonical_term: balance of payments
+  category: international_finance
+  priority: medium
+  aliases:
+  - BOP
+  - international payments balance
+  meaning: Accounts recording transactions between residents and nonresidents over a period.
+  rules:
+  - Respect source sign conventions for credits, debits, inflows, and outflows.
+  do_not_confuse_with:
+  - balance sheet
+  - stock of assets
+  validation_checks:
+  - Identify whether item is a flow over a period or a stock at a point in time.
+- id: international_finance.capital_inflow
+  canonical_term: capital inflow
+  category: international_finance
+  priority: medium
+  aliases:
+  - net capital inflow
+  - financial inflow
+  meaning: Net movement of capital into a country, entity, or region.
+  formulas:
+    generic_net_inflow: inflow - outflow
+  do_not_confuse_with:
+  - capital outflow
+  validation_checks:
+  - Check source sign convention.
+- id: international_finance.capital_outflow
+  canonical_term: capital outflow
+  category: international_finance
+  priority: medium
+  aliases:
+  - net capital outflow
+  - financial outflow
+  meaning: Net movement of capital out of a country, entity, or region.
+  formulas:
+    generic_net_outflow: outflow - inflow
+  rules:
+  - Be careful with sign convention. Some tables report increases in claims or liabilities instead of directional
+    flows.
+  do_not_confuse_with:
+  - capital inflow
+  validation_checks:
+  - Check source sign convention and reporting perspective.
+- id: international_finance.claims
+  canonical_term: claims
+  category: international_finance
+  priority: high
+  aliases:
+  - financial claims
+  - U.S. claims on foreigners
+  - foreign claims
+  - claims on foreigners
+  meaning: Amounts owed to the reporting entity by another party.
+  do_not_confuse_with:
+  - liabilities
+  validation_checks:
+  - 'Confirm perspective: claims of whom on whom?'
+- id: international_finance.foreign_exchange_holdings
+  canonical_term: foreign exchange holdings
+  category: international_finance
+  priority: medium
+  aliases:
+  - FX holdings
+  - foreign currency reserves
+  - foreign exchange and securities investments
+  - foreign-currency assets
+  meaning: Holdings denominated in foreign currency or foreign securities.
+  rules:
+  - Identify currency of reporting and requested currency before conversion.
+  validation_checks:
+  - Confirm whether values are at market value, book value, or nominal value if relevant.
+- id: international_finance.liabilities
+  canonical_term: liabilities
+  category: international_finance
+  priority: high
+  aliases:
+  - financial liabilities
+  - U.S. liabilities to foreigners
+  - foreign liabilities
+  meaning: Amounts owed by the reporting entity to another party.
+  do_not_confuse_with:
+  - claims
+  - assets
+  validation_checks:
+  - 'Confirm perspective: liabilities of whom to whom?'
+- id: international_finance.liquidity_ratio
+  canonical_term: liquidity ratio
+  category: international_finance
+  priority: high
+  aliases:
+  - international liquidity ratio
+  - liquid liabilities ratio
+  meaning: Ratio of specified liquid assets, liabilities, claims, or obligations to a specified denominator, depending
+    on source definition.
+  rules:
+  - Use the numerator and denominator implied by the source table or question wording; do not infer a generic ratio
+    when the question specifies components.
+  validation_checks:
+  - Identify numerator.
+  - Identify denominator.
+  - Confirm whether result should be ratio, decimal, or percent.
+- id: international_finance.marketable_liabilities
+  canonical_term: marketable liabilities
+  category: international_finance
+  priority: medium
+  aliases:
+  - marketable U.S. liabilities
+  - marketable obligations
+  - tradable liabilities
+  meaning: Liabilities that can be traded or sold in financial markets.
+  do_not_confuse_with:
+  - total liabilities
+  - nonmarketable liabilities
+- id: operation.absolute_difference
+  canonical_term: absolute difference
+  category: operation
+  priority: high
+  aliases:
+  - difference
+  - arithmetic difference
+  - absolute change
+  meaning: Subtraction in the original units; absolute difference is the nonnegative magnitude.
+  formulas:
+    signed_difference: new_value - old_value
+    absolute_difference: abs(new_value - old_value)
+  unit_rule: Same unit as input. If subtracting two percentages or rates, output is percentage points.
+  do_not_confuse_with:
+  - percent change
+  - relative difference
+  - ratio
+  validation_checks:
+  - Confirm whether the question wants signed or absolute magnitude.
+- id: operation.absolute_percent_change
+  canonical_term: absolute percent change
+  category: operation
+  priority: high
+  aliases:
+  - absolute percentage change
+  - absolute growth rate
+  meaning: Magnitude of percent change, ignoring sign.
+  formulas:
+    decimal: abs((new_value - old_value) / old_value)
+    percent: abs((new_value - old_value) / old_value) * 100
+  do_not_confuse_with:
+  - absolute difference
+  validation_checks:
+  - Confirm that sign should be ignored.
+- id: operation.basis_points
+  canonical_term: basis points
+  category: operation
+  priority: high
+  aliases:
+  - bps
+  - bp
+  - basis point
+  meaning: A unit for rate differences; 1 basis point = 0.01 percentage points = 0.0001 decimal rate.
+  formulas:
+    percentage_points_to_bps: bps = percentage_points * 100
+    bps_to_percentage_points: percentage_points = bps / 100
+    bps_to_decimal: decimal_rate = bps / 10000
+  do_not_confuse_with:
+  - percent change
+  - percentage points
+  validation_checks:
+  - Check whether input is percent, percentage points, basis points, or decimal.
+- id: operation.index_number
+  canonical_term: index number
+  category: operation
+  priority: medium
+  aliases:
+  - index
+  - indexed value
+  - base index
+  meaning: A value normalized to a base period, often base = 100.
+  formulas:
+    index_value: index = value / base_value * 100
+    recover_value_from_index: value = index / 100 * base_value
+  rules:
+  - Use index arithmetic carefully; differences in index points are not always percent changes.
+  do_not_confuse_with:
+  - percent change
+  - level
+  validation_checks:
+  - Identify the base period and base value.
+- id: operation.percent_change
+  canonical_term: percent change
+  category: operation
+  priority: high
+  aliases:
+  - percentage change
+  - growth rate
+  - percent increase
+  - percent decrease
+  meaning: Change divided by the starting or baseline value.
+  formulas:
+    decimal: (new_value - old_value) / old_value
+    percent: ((new_value - old_value) / old_value) * 100
+  unit_rule: Decimal internally unless percent output is requested; percent output multiplies by 100.
+  do_not_confuse_with:
+  - absolute difference
+  - percentage-point difference
+  validation_checks:
+  - Confirm denominator is the earlier or baseline value.
+  - Confirm the result is not just subtraction.
+- id: operation.percentage_point_difference
+  canonical_term: percentage-point difference
+  category: operation
+  priority: high
+  aliases:
+  - percentage points
+  - percentage point
+  - pp
+  - point difference
+  - point change
+  meaning: Arithmetic difference between two percentages or rates.
+  formulas:
+    percentage_point_difference: rate_2_percent - rate_1_percent
+  unit_rule: Output in percentage points, not percent change.
+  do_not_confuse_with:
+  - percent change
+  - relative difference
+  - basis points
+  validation_checks:
+  - Confirm no baseline division is required unless relative/percent change is also present.
+  generic_examples:
+  - A rise from 4% to 6% is 2 percentage points but 50% percent change.
+- id: operation.rate
+  canonical_term: rate
+  category: operation
+  priority: high
+  aliases:
+  - percentage rate
+  - ratio rate
+  - rate of
+  meaning: A normalized measure, often numerator divided by denominator, sometimes already reported in source data.
+  rules:
+  - Identify whether the rate is already reported or must be computed.
+  validation_checks:
+  - Identify numerator, denominator, and whether the source value is already a percentage.
+- id: operation.ratio
+  canonical_term: ratio
+  category: operation
+  priority: high
+  aliases:
+  - X to Y ratio
+  - ratio of X to Y
+  meaning: Numerator divided by denominator.
+  formulas:
+    ratio: numerator / denominator
+  unit_rule: Decimal unless percent or percentage is requested.
+  validation_checks:
+  - Identify numerator from wording.
+  - Identify denominator from wording.
+- id: operation.relative_difference
+  canonical_term: relative difference
+  category: operation
+  priority: high
+  aliases:
+  - relative change
+  - relative percentage difference
+  - relative difference in percentage
+  meaning: Difference scaled by a reference value or denominator.
+  formulas:
+    time_ordered_default: (new_value - old_value) / old_value
+    absolute_time_ordered: abs(new_value - old_value) / abs(old_value)
+    symmetric_only_if_requested: abs(a - b) / ((abs(a) + abs(b)) / 2)
+  unit_rule: Decimal internally; multiply by 100 only if percent output is requested.
+  rules:
+  - For time-ordered comparisons, use the earlier value as baseline unless the question explicitly says midpoint,
+    symmetric, or arc denominator.
+  do_not_confuse_with:
+  - absolute difference
+  - percentage-point difference
+  validation_checks:
+  - Confirm a denominator was used.
+  - Confirm this was not calculated as new_value - old_value.
+- id: operation.share
+  canonical_term: share
+  category: operation
+  priority: high
+  aliases:
+  - percentage share
+  - portion
+  - fraction of total
+  - contribution to total
+  meaning: Part divided by total.
+  formulas:
+    decimal_share: part / total
+    percent_share: part / total * 100
+  do_not_confuse_with:
+  - difference
+  - growth rate
+  validation_checks:
+  - Confirm denominator is the total that includes the part.
+- id: regression_correlation.pearson_correlation
+  canonical_term: Pearson correlation
+  category: regression_correlation
+  priority: high
+  aliases:
+  - correlation coefficient
+  - coefficient of correlation
+  - linear correlation
+  meaning: Linear association between two variables.
+  formulas:
+    pearson_correlation: cov(x, y) / (std_x * std_y)
+  unit_rule: Unitless, bounded from -1 to 1.
+  do_not_confuse_with:
+  - regression slope
+  - R-squared
+  validation_checks:
+  - Confirm x and y observations are paired by period/entity.
+- id: regression_correlation.r_squared
+  canonical_term: R-squared
+  category: regression_correlation
+  priority: medium
+  aliases:
+  - coefficient of determination
+  - R2
+  meaning: Share of variance in y explained by a regression model.
+  formulas:
+    simple_regression_r_squared: correlation(x, y)^2
+  unit_rule: Unitless between 0 and 1 for standard OLS with intercept.
+  do_not_confuse_with:
+  - correlation
+  - slope
+- id: regression_correlation.intercept
+  canonical_term: intercept
+  category: regression_correlation
+  priority: high
+  aliases:
+  - y-intercept
+  - constant term
+  - regression constant
+  meaning: Predicted y when x equals zero.
+  formulas:
+    intercept: mean(y) - slope * mean(x)
+  rules:
+  - If the question says treat a year as 0, use the recoded year variable.
+  do_not_confuse_with:
+  - slope
+  validation_checks:
+  - Use the same x encoding used to fit the model.
+- id: regression_correlation.ordinary_least_squares_regression
+  canonical_term: ordinary least squares regression
+  category: regression_correlation
+  priority: high
+  aliases:
+  - OLS
+  - linear regression
+  - basic linear regression
+  - least squares regression
+  meaning: Fits a line y = slope * x + intercept by minimizing squared residuals.
+  formulas:
+    slope: cov(x, y) / var(x)
+    intercept: mean(y) - slope * mean(x)
+    prediction: intercept + slope * x
+  validation_checks:
+  - Identify dependent variable y.
+  - Identify predictor x.
+  - Check whether year should be numeric calendar year or recoded as 0, 1, 2, ...
+- id: regression_correlation.partial_correlation
+  canonical_term: partial correlation
+  category: regression_correlation
+  priority: high
+  aliases:
+  - controlled correlation
+  - correlation controlling for
+  - partialled-out correlation
+  meaning: Correlation between two variables after removing the linear effect of one or more control variables.
+  rules:
+  - Regress both variables on the control variable(s), then correlate the residuals, unless a specific formula is
+    provided.
+  do_not_confuse_with:
+  - Pearson correlation without controls
+  validation_checks:
+  - Identify control variable(s).
+  - Confirm variables are aligned across observations.
+- id: regression_correlation.prediction_from_regression
+  canonical_term: prediction from regression
+  category: regression_correlation
+  priority: medium
+  aliases:
+  - predicted value
+  - forecast using regression
+  - regression estimate
+  meaning: Uses fitted regression equation to estimate y at a given x.
+  formulas:
+    predicted_y: intercept + slope * x
+  validation_checks:
+  - Use the same x encoding used to fit the model.
+  - Do not refit regression after selecting prediction x unless requested.
+- id: regression_correlation.slope
+  canonical_term: slope
+  category: regression_correlation
+  priority: high
+  aliases:
+  - regression coefficient
+  - linear trend coefficient
+  meaning: Change in predicted y for a one-unit increase in x.
+  formulas:
+    slope: cov(x, y) / var(x)
+  do_not_confuse_with:
+  - intercept
+  - correlation
+  validation_checks:
+  - Confirm which variable is x and which is y.
+- id: risk_statistics.coefficient_of_variation
+  canonical_term: coefficient of variation
+  category: risk_statistics
+  priority: high
+  aliases:
+  - CV
+  - relative standard deviation
+  meaning: Standard deviation divided by mean.
+  formulas:
+    coefficient_of_variation: standard_deviation / mean
+  rules:
+  - If the question defines CV over growth rates or log growth rates, compute those rates first, then compute CV.
+  do_not_confuse_with:
+  - standard deviation alone
+  validation_checks:
+  - Confirm mean is not zero or near zero.
+  - Confirm the underlying values to which CV applies.
+- id: risk_statistics.expected_shortfall
+  canonical_term: expected shortfall
+  category: risk_statistics
+  priority: high
+  aliases:
+  - ES
+  - conditional value at risk
+  - CVaR
+  - average tail loss
+  meaning: Average loss or adverse outcome beyond the VaR cutoff at a specified confidence level.
+  rules:
+  - Sort outcomes according to the adverse direction, identify the tail from the confidence level, then average
+    the tail observations.
+  do_not_confuse_with:
+  - value at risk
+  - standard deviation
+  validation_checks:
+  - Confirm whether higher or lower values are worse.
+  - Confirm whether source values are returns, losses, yield levels, or changes.
+  - Confirm confidence level and tail size.
+- id: risk_statistics.population_standard_deviation
+  canonical_term: population standard deviation
+  category: risk_statistics
+  priority: high
+  aliases:
+  - population volatility
+  - population std dev
+  meaning: Standard deviation using denominator n.
+  formulas:
+    population_standard_deviation: sqrt(sum((x_i - mean)^2) / n)
+  do_not_confuse_with:
+  - sample standard deviation
+  validation_checks:
+  - Use denominator n, not n - 1.
+- id: risk_statistics.quantile
+  canonical_term: quantile
+  category: risk_statistics
+  priority: medium
+  aliases:
+  - percentile
+  - fractile
+  meaning: Cutoff value below or above which a specified fraction of observations falls.
+  rules:
+  - Quantile conventions differ; if exact interpolation is needed, follow the specified method or the tool/library
+    standard requested by the task.
+  validation_checks:
+  - Confirm percentile level and interpolation method if necessary.
+- id: risk_statistics.sample_standard_deviation
+  canonical_term: sample standard deviation
+  category: risk_statistics
+  priority: high
+  aliases:
+  - sample volatility
+  - sample std dev
+  meaning: Standard deviation using denominator n - 1.
+  formulas:
+    sample_standard_deviation: sqrt(sum((x_i - mean)^2) / (n - 1))
+  do_not_confuse_with:
+  - population standard deviation
+  validation_checks:
+  - Use denominator n - 1, not n.
+- id: risk_statistics.standard_deviation
+  canonical_term: standard deviation
+  category: risk_statistics
+  priority: high
+  aliases:
+  - volatility
+  - std dev
+  - standard deviation of values
+  meaning: Square root of variance.
+  formulas:
+    population_standard_deviation: sqrt(sum((x_i - mean)^2) / n)
+    sample_standard_deviation: sqrt(sum((x_i - mean)^2) / (n - 1))
+  do_not_confuse_with:
+  - variance
+  - coefficient of variation
+  validation_checks:
+  - Choose population or sample version.
+- id: risk_statistics.tail
+  canonical_term: tail
+  category: risk_statistics
+  priority: high
+  aliases:
+  - left tail
+  - right tail
+  - lower tail
+  - upper tail
+  meaning: Extreme end of a distribution; for losses, adverse tail depends on sign convention.
+  rules:
+  - For returns, lower/left tail is often adverse; for losses, upper/right tail is often adverse.
+  validation_checks:
+  - Confirm whether adverse outcomes are high or low values.
+- id: risk_statistics.value_at_risk
+  canonical_term: value at risk
+  category: risk_statistics
+  priority: high
+  aliases:
+  - VaR
+  - quantile loss threshold
+  meaning: Quantile-based adverse-outcome or loss threshold at a specified confidence level.
+  rules:
+  - Identify whether values are returns, losses, prices, or yields before computing. Define which tail is adverse.
+  do_not_confuse_with:
+  - expected shortfall
+  validation_checks:
+  - Confirm confidence level.
+  - Confirm tail direction and sorting order.
+- id: risk_statistics.variance
+  canonical_term: variance
+  category: risk_statistics
+  priority: high
+  aliases:
+  - population variance
+  - sample variance
+  meaning: Average squared deviation from the mean, with denominator depending on population vs sample treatment.
+  formulas:
+    population_variance: sum((x_i - mean)^2) / n
+    sample_variance: sum((x_i - mean)^2) / (n - 1)
+  rules:
+  - Use population variance if the question says population or treats data as the complete set. Use sample variance
+    only if explicitly requested or statistically implied.
+  do_not_confuse_with:
+  - standard deviation
+  validation_checks:
+  - Choose denominator n or n - 1 deliberately.
+- id: statistics.arithmetic_mean
+  canonical_term: arithmetic mean
+  category: statistics
+  priority: high
+  aliases:
+  - average
+  - simple average
+  - mean
+  meaning: Sum divided by count.
+  formulas:
+    mean: sum(values) / n
+  do_not_confuse_with:
+  - geometric mean
+  - median
+  - weighted average
+  validation_checks:
+  - Confirm whether all observations should be equally weighted.
+- id: statistics.geometric_mean
+  canonical_term: geometric mean
+  category: statistics
+  priority: high
+  aliases:
+  - geometric average
+  meaning: Multiplicative average, often used for growth rates, return compounding, or positive financial values.
+  formulas:
+    for_positive_values: product(values) ** (1 / n)
+    for_returns: product(1 + returns) ** (1 / n) - 1
+  do_not_confuse_with:
+  - arithmetic mean
+  validation_checks:
+  - Values or 1 + returns must be positive.
+  - Do not use arithmetic mean when geometric mean is requested.
+- id: statistics.maximum
+  canonical_term: maximum
+  category: statistics
+  priority: medium
+  aliases:
+  - max
+  - highest
+  - peak
+  - largest
+  meaning: Largest value in a set.
+  rules:
+  - If the question asks for the time of maximum, return the associated period, not only the value.
+  do_not_confuse_with:
+  - local maximum
+- id: statistics.median
+  canonical_term: median
+  category: statistics
+  priority: medium
+  aliases:
+  - middle value
+  meaning: Middle value after sorting.
+  rules:
+  - For even n, median is usually the average of the two middle values unless question or source specifies otherwise.
+  do_not_confuse_with:
+  - mean
+  validation_checks:
+  - Sort values before choosing the median.
+- id: statistics.minimum
+  canonical_term: minimum
+  category: statistics
+  priority: medium
+  aliases:
+  - min
+  - lowest
+  - trough
+  - smallest
+  meaning: Smallest value in a set.
+  rules:
+  - If the question asks for the time of minimum, return the associated period, not only the value.
+- id: statistics.rank
+  canonical_term: rank
+  category: statistics
+  priority: medium
+  aliases:
+  - ranking
+  - ordered rank
+  meaning: Position of a value after sorting according to a specified direction.
+  rules:
+  - Identify whether rank 1 means largest or smallest; financial rank-size calculations usually rank largest as
+    1 unless stated otherwise.
+  validation_checks:
+  - Confirm sort direction and tie handling.
+- id: statistics.weighted_average
+  canonical_term: weighted average
+  category: statistics
+  priority: high
+  aliases:
+  - weighted mean
+  meaning: Average where each value has a weight.
+  formulas:
+    weighted_average: sum(value_i * weight_i) / sum(weight_i)
+  validation_checks:
+  - Confirm weights match the values.
+  - Confirm whether weights sum to 1 or need normalization.
+- id: time_period.annual_average
+  canonical_term: annual average
+  category: time_period
+  priority: high
+  aliases:
+  - average for the year
+  - yearly average
+  - annual mean
+  meaning: Average of observations within a year, often monthly or quarterly values.
+  formulas:
+    annual_average: annual_average = sum(period_values) / number_of_period_values
+  do_not_confuse_with:
+  - annual total
+  validation_checks:
+  - Confirm the number of observations included in the average.
+- id: time_period.annual_total
+  canonical_term: annual total
+  category: time_period
+  priority: high
+  aliases:
+  - yearly total
+  - total for the year
+  - annual sum
+  meaning: Sum of observations across a year.
+  formulas:
+    annual_total: annual_total = sum(period_values)
+  do_not_confuse_with:
+  - annual average
+  validation_checks:
+  - Confirm whether the source values are flows that can be summed.
+- id: time_period.calendar_year
+  canonical_term: calendar year
+  category: time_period
+  priority: high
+  aliases:
+  - CY
+  - calendar years
+  meaning: January 1 through December 31 of the named year.
+  rules:
+  - Use months January through December only.
+  do_not_confuse_with:
+  - fiscal year
+  validation_checks:
+  - Confirm that data grouped by fiscal year are not being treated as calendar-year data.
+- id: time_period.exclusive_date_range
+  canonical_term: exclusive date range
+  category: time_period
+  priority: medium
+  aliases:
+  - exclusive range
+  - excluding endpoints
+  - between X and Y exclusive
+  meaning: A range that excludes one or both endpoints depending on wording.
+  rules:
+  - If the question says after X and before Y, exclude X and Y unless source wording says otherwise.
+  validation_checks:
+  - Identify which endpoints are included or excluded.
+- id: time_period.fiscal_year
+  canonical_term: fiscal year
+  category: time_period
+  priority: high
+  aliases:
+  - FY
+  - fiscal period
+  - financial year
+  meaning: An organization-defined accounting year, not necessarily January through December.
+  rules:
+  - Use the fiscal-year definition from the source document or table notes.
+  do_not_confuse_with:
+  - calendar year
+  validation_checks:
+  - Identify the fiscal-year start and end if needed.
+  - Do not assume January-December.
+- id: time_period.inclusive_date_range
+  canonical_term: inclusive date range
+  category: time_period
+  priority: high
+  aliases:
+  - between X and Y inclusive
+  - from X to Y inclusive
+  - inclusive range
+  meaning: A range that includes both the starting and ending periods.
+  rules:
+  - For 1940 to 1949 inclusive, include both 1940 and 1949.
+  validation_checks:
+  - Count expected periods before calculating.
+- id: time_period.monthly_value
+  canonical_term: monthly value
+  category: time_period
+  priority: medium
+  aliases:
+  - monthly observation
+  - month value
+  - monthly data point
+  meaning: A value reported for a specific month.
+  rules:
+  - Do not annualize or average monthly values unless requested.
+  do_not_confuse_with:
+  - annual total
+  - annual average
+- id: time_period.quarter
+  canonical_term: quarter
+  category: time_period
+  priority: medium
+  aliases:
+  - quarterly
+  - Q1
+  - Q2
+  - Q3
+  - Q4
+  meaning: A three-month period; calendar and fiscal quarters may differ.
+  rules:
+  - Identify whether quarters are calendar quarters or fiscal quarters.
+  do_not_confuse_with:
+  - month
+  - fiscal year
+- id: time_period.year_over_year
+  canonical_term: year-over-year
+  category: time_period
+  priority: high
+  aliases:
+  - YoY
+  - year over year
+  - same period last year
+  meaning: Comparison of a value to the corresponding period one year earlier.
+  formulas:
+    yoy_growth: (value_t - value_t_minus_1_year) / value_t_minus_1_year
+  rules:
+  - For monthly data, compare to the same month in the prior year unless stated otherwise.
+  do_not_confuse_with:
+  - month-over-month
+  - sequential change
+- id: transformation.box_cox_transformation
+  canonical_term: Box-Cox transformation
+  category: transformation
+  priority: medium
+  aliases:
+  - Box-Cox transformed values
+  - Box Cox transformation
+  meaning: Power transformation used to transform positive values.
+  formulas:
+    lambda_not_zero: (x^lambda - 1) / lambda
+    lambda_zero: ln(x)
+  validation_checks:
+  - Confirm lambda.
+  - Confirm values are positive.
+  - Do not compare transformed and untransformed values without inverse-transforming or explaining.
+- id: transformation.zipf_exponent
+  canonical_term: Zipf exponent
+  category: transformation
+  priority: medium
+  aliases:
+  - power-law exponent
+  - rank-size exponent
+  - Zipf's law exponent
+  meaning: Exponent estimated from the relationship between rank and size, often using log(rank) and log(value).
+  formulas:
+    common_log_rank_size_fit: log(value) = intercept - exponent * log(rank)
+  validation_checks:
+  - Sort values descending before assigning ranks unless specified otherwise.
+  - Exclude categories the question says to exclude.
+  - Confirm log base if required; exponent is unaffected by common consistent base in slope ratios.
+- id: transformation.leading_digit
+  canonical_term: leading digit
+  category: transformation
+  priority: medium
+  aliases:
+  - first digit
+  - leading numeral
+  - first significant digit
+  meaning: First nonzero digit of a numeric datapoint.
+  rules:
+  - Ignore signs, commas, decimal points, units, and zeros before the first nonzero digit.
+  validation_checks:
+  - Confirm whether zeros or missing values should be excluded.
+- id: transformation.local_maximum
+  canonical_term: local maximum
+  category: transformation
+  priority: medium
+  aliases:
+  - local maxima
+  - local peak
+  - peak in chart
+  meaning: A point higher than neighboring points.
+  rules:
+  - For visual chart questions, inspect the chart or data series; do not confuse local maximum with global maximum.
+  do_not_confuse_with:
+  - maximum
+  - global maximum
+  validation_checks:
+  - Define neighborhood and endpoint handling if necessary.
+- id: transformation.moving_average
+  canonical_term: moving average
+  category: transformation
+  priority: medium
+  aliases:
+  - rolling average
+  - rolling mean
+  meaning: Average over a rolling window of observations.
+  formulas:
+    simple_moving_average: mean(values in rolling window)
+  validation_checks:
+  - Confirm window length.
+  - Confirm whether current period is included.
+- id: transformation.natural_logarithm
+  canonical_term: natural logarithm
+  category: transformation
+  priority: medium
+  aliases:
+  - ln
+  - log base e
+  - natural log
+  meaning: Logarithm with base e, commonly used for log returns and log-linear models.
+  rules:
+  - Use natural log when notation is ln or when continuous compounding/log return is specified.
+  do_not_confuse_with:
+  - log base 10
+  validation_checks:
+  - Input must be positive.
+- id: value_unit.cpi_adjustment
+  canonical_term: CPI adjustment
+  category: value_unit
+  priority: high
+  aliases:
+  - inflation adjustment
+  - deflate by CPI
+  - constant-dollar adjustment
+  - price index adjustment
+  meaning: Converts nominal values across time using a price index.
+  formulas:
+    convert_original_to_target_period: adjusted_value = nominal_value * price_index_target / price_index_original
+    deflate_to_base_period: real_value = nominal_value / (price_index_current / price_index_base)
+  rules:
+  - Use the price-index direction carefully; do not invert the ratio.
+  do_not_confuse_with:
+  - nominal dollars
+  validation_checks:
+  - Confirm the base period and target period.
+  - Check whether the index is normalized, e.g., base = 100.
+- id: value_unit.currency_conversion
+  canonical_term: currency conversion
+  category: value_unit
+  priority: high
+  aliases:
+  - exchange rate conversion
+  - convert currency
+  - convert dollars to yen
+  - convert foreign currency to USD
+  meaning: Converts one currency amount into another using a stated exchange rate.
+  formulas:
+    usd_to_foreign_when_quote_is_foreign_per_usd: foreign_amount = usd_amount * foreign_currency_per_usd
+    foreign_to_usd_when_quote_is_foreign_per_usd: usd_amount = foreign_amount / foreign_currency_per_usd
+    foreign_to_usd_when_quote_is_usd_per_foreign: usd_amount = foreign_amount * usd_per_foreign_currency
+  rules:
+  - Determine quote direction before multiplying or dividing.
+  validation_checks:
+  - Confirm whether the quote is foreign currency per USD or USD per foreign currency.
+- id: value_unit.millions___billions___thousands
+  canonical_term: millions / billions / thousands
+  category: value_unit
+  priority: high
+  aliases:
+  - in millions
+  - in billions
+  - in thousands
+  - thousand dollars
+  - million dollars
+  - billion dollars
+  meaning: Scaling unit attached to a reported value.
+  formulas:
+    thousands_to_millions: value_millions = value_thousands / 1000
+    millions_to_billions: value_billions = value_millions / 1000
+    billions_to_millions: value_millions = value_billions * 1000
+    millions_to_dollars: value_dollars = value_millions * 1000000
+  unit_rule: Preserve the requested output scale; convert source scale only when required.
+  validation_checks:
+  - Check source table scale and requested answer scale.
+  - Never mix millions and billions without explicit conversion.
+- id: value_unit.nominal_dollars
+  canonical_term: nominal dollars
+  category: value_unit
+  priority: high
+  aliases:
+  - nominal value
+  - current dollars
+  - reported dollars
+  - nominal amount
+  - current-dollar value
+  meaning: Dollar amounts as originally reported, without inflation adjustment.
+  unit_rule: Keep values in reported dollars unless a scaling conversion is requested.
+  rules:
+  - Do not adjust for CPI unless the question explicitly asks for inflation-adjusted, real, constant-dollar, or
+    CPI-adjusted values.
+  do_not_confuse_with:
+  - real dollars
+  - inflation-adjusted dollars
+  - constant dollars
+  validation_checks:
+  - Check whether the question explicitly requests real/constant dollars before adjusting.
+- id: value_unit.percent_as_decimal
+  canonical_term: percent as decimal
+  category: value_unit
+  priority: high
+  aliases:
+  - percentage to decimal
+  - decimal rate
+  - rate in decimal form
+  meaning: A percentage value divided by 100 for use in formulas requiring decimal rates.
+  formulas:
+    percent_to_decimal: decimal = percent / 100
+    decimal_to_percent: percent = decimal * 100
+  rules:
+  - A reported 6.16 percent should be represented as 0.0616 only when a formula requires decimal input.
+  do_not_confuse_with:
+  - percentage points
+  - basis points
+  validation_checks:
+  - Check whether source values are already in percent or decimal form.
+- id: value_unit.real_dollars
+  canonical_term: real dollars
+  category: value_unit
+  priority: high
+  aliases:
+  - inflation-adjusted dollars
+  - constant dollars
+  - CPI-adjusted dollars
+  - real value
+  meaning: Dollar amounts adjusted for inflation to a target year or target period's purchasing power.
+  formulas:
+    cpi_adjustment: real_value_in_target_year = nominal_value * CPI_target_year / CPI_original_year
+  rules:
+  - Only apply when the question explicitly asks for real, constant, inflation-adjusted, or CPI-adjusted values.
+  do_not_confuse_with:
+  - nominal dollars
+  - reported dollars
+  validation_checks:
+  - Identify the original year CPI and target year CPI.
+  - Confirm the target purchasing-power year.

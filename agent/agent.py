@@ -30,8 +30,9 @@ from claude_code_sdk import (
     tool,
 )
 
+from .finance_terminology import lookup as _lookup_terminology
 from .prompts import SEARCH_AGENT_PROMPT, SYSTEM_PROMPT, WEB_AGENT_PROMPT
-from .tools import DocumentStore, PDFRenderer, PythonREPL, fetch_url as _fetch_url
+from .tools import DocumentStore, PDFRenderer, PythonREPL, fetch_url as _fetch_url, write_plan as _write_plan
 
 _MCP_SERVER_NAME = "officeqa"
 
@@ -43,6 +44,7 @@ _DOC_TOOL_NAMES = [
     "read_document",
     "find_pdf_page",
     "read_pdf_pages",
+    "crop_pdf_region",
 ]
 _ALL_MCP_TOOL_NAMES = _DOC_TOOL_NAMES + ["python_repl", "fetch_url"]
 
@@ -52,6 +54,8 @@ _ORCHESTRATOR_TOOLS = [
     "WebSearch",
     "WebFetch",
     "Read",
+    "mcp__officeqa__lookup_terminology",
+    "mcp__officeqa__write_plan",
     "mcp__officeqa__run_parallel_subagents",
 ] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _ALL_MCP_TOOL_NAMES]
 
@@ -59,8 +63,8 @@ _SEARCH_AGENT_TOOLS = ["Read"] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _DOC_
 
 _WEB_AGENT_TOOLS = ["WebSearch", "WebFetch", f"mcp__{_MCP_SERVER_NAME}__fetch_url"]
 
-_SUBAGENT_TIMEOUT_SEARCH = 600  # 10 min per document-search subagent
-_SUBAGENT_TIMEOUT_WEB = 300     # 5 min per web-search subagent
+_SUBAGENT_TIMEOUT_SEARCH = 180  # 3 min per document-search subagent
+_SUBAGENT_TIMEOUT_WEB = 90      # 1.5 min per web-search subagent
 
 
 # ---------------------------------------------------------------------------
@@ -208,8 +212,8 @@ def _build_doc_tools(
                 "Render specific pages of a Treasury Bulletin PDF as images for visual inspection. "
                 "LAST RESORT ONLY: use exclusively for charts, plots, diagrams that cannot be read "
                 "from the .txt file. Call find_pdf_page first to get the exact page number. "
-                "Maximum 5 pages per call. "
-                "Returns file paths — immediately call the Read tool on each path to view the image."
+                "Render only the single most relevant page whenever possible. "
+                "Returns rendered image file paths; use crop_pdf_region for targeted zooms."
             ),
             {
                 "type": "object",
@@ -236,6 +240,59 @@ def _build_doc_tools(
             return {"content": content}
 
         tools.append(read_pdf_pages)
+
+        @tool(
+            "crop_pdf_region",
+            (
+                "Render a cropped sub-region of a Treasury Bulletin PDF page at high resolution. "
+                "Use this after read_pdf_pages when you need to zoom into a specific part of a page "
+                "(e.g. a single table row, a chart axis, or a dense column of numbers). "
+                "Use broad row/table/column-band crops before tiny cell crops; avoid more than "
+                "3 crops per visual inspection pass. "
+                "Coordinates x0/y0/x1/y1 are normalised 0.0–1.0 fractions of the full page "
+                "(origin = top-left). Example: the top-left quarter is x0=0,y0=0,x1=0.5,y1=0.5. "
+                "Returns a rendered crop file path for trace/debug review."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "description": "Bulletin filename (.txt or .pdf).",
+                    },
+                    "page": {
+                        "type": "integer",
+                        "description": "1-indexed page number (same index as used in read_pdf_pages).",
+                    },
+                    "x0": {"type": "number", "description": "Left edge (0.0 = page left)."},
+                    "y0": {"type": "number", "description": "Top edge (0.0 = page top)."},
+                    "x1": {"type": "number", "description": "Right edge (1.0 = page right)."},
+                    "y1": {"type": "number", "description": "Bottom edge (1.0 = page bottom)."},
+                    "dpi": {
+                        "type": "integer",
+                        "description": "Render resolution (default 216). Use 288 for very dense text.",
+                    },
+                },
+                "required": ["filename", "page", "x0", "y0", "x1", "y1"],
+            },
+        )
+        async def crop_pdf_region(args):
+            try:
+                out_path = pdf_renderer.crop_region(
+                    args["filename"],
+                    args["page"],
+                    args["x0"],
+                    args["y0"],
+                    args["x1"],
+                    args["y1"],
+                    dpi=args.get("dpi", 216),
+                )
+            except Exception as e:
+                import traceback
+                return {"content": [{"type": "text", "text": f"Error: {e}\n{traceback.format_exc()}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": str(out_path)}]}
+
+        tools.append(crop_pdf_region)
 
     if repl is not None:
         @tool(
@@ -285,10 +342,12 @@ def _create_web_mcp_server(server_name: str):
     @tool(
         "fetch_url",
         (
-            "Fetch a URL using real browser headers to bypass simple bot-blocks (HTTP 403, 429). "
+            "Fetch a URL using browser-like headers, then plain/minimal headers if needed. "
             "Use this when WebFetch returns 403/4xx on a site that would load normally in a browser. "
             "For data download endpoints (CSV, TXT), pass the series/page URL as 'referer' to mimic "
             "a user clicking a download button — this bypasses Referer checks. "
+            "One call already tries both request styles; if it returns FETCH_FAILED, do not retry "
+            "the same URL or close variants. "
             "Returns up to 80,000 characters of the response body. "
             "Prefer JSON/CSV endpoints over HTML when available."
         ),
@@ -296,14 +355,14 @@ def _create_web_mcp_server(server_name: str):
             "type": "object",
             "properties": {
                 "url": {"type": "string", "description": "The URL to fetch."},
-                "timeout": {"type": "integer", "description": "Timeout in seconds (default 20)."},
+                "timeout": {"type": "integer", "description": "Timeout in seconds (default 5)."},
             },
             "required": ["url"],
         },
     )
     async def fetch_url(args):
         try:
-            text = _fetch_url(args["url"], timeout=args.get("timeout", 20), referer=args.get("referer"))
+            text = _fetch_url(args["url"], timeout=args.get("timeout", 5), referer=args.get("referer"))
         except Exception as e:
             return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
         return {"content": [{"type": "text", "text": text}]}
@@ -420,14 +479,29 @@ async def _run_subagent(
                     final_text = message.result
                 result_received.set()
     finally:
-        # Explicitly close the generator even if cancelled, so the subprocess
-        # receives SIGTERM synchronously here rather than via a background GC Task.
+        # Explicitly close the generator so the subprocess receives SIGTERM.
+        # asyncio.shield raises CancelledError (a BaseException, not Exception)
+        # when the outer task is cancelled, so "except Exception" misses it and
+        # the aclose Task becomes an orphan — subprocess leaks until the process
+        # exits.  Catch BaseException to prevent that, then re-raise any
+        # CancelledError so cancellation still propagates correctly.
+        _pending_cancel = None
         try:
             await asyncio.shield(_gen.aclose())
+        except asyncio.CancelledError as _e:
+            _pending_cancel = _e
+            # shield raised before aclose could finish; wait for it now so the
+            # subprocess receives SIGTERM before we propagate the cancellation.
+            try:
+                await _gen.aclose()
+            except Exception:
+                pass
         except Exception:
             pass
         if stderr_log is not None:
             stderr_log.close()
+        if _pending_cancel is not None:
+            raise _pending_cancel
 
     return final_text
 
@@ -462,6 +536,7 @@ class Agent:
             p.parent.mkdir(parents=True, exist_ok=True)
             self._trace_file = p.open("a", encoding="utf-8")
         self._subagent_counter = 0
+        self._plan_content: str | None = None
         self._mcp_server = self._build_orchestrator_mcp_server()
 
     def __del__(self):
@@ -544,12 +619,189 @@ class Agent:
         cwd = self._cwd
         agent_self = self
 
+        # --- lookup_terminology ---
+        @tool(
+            "lookup_terminology",
+            (
+                "Look up finance, accounting, statistics, unit, and time-period terms in the "
+                "terminology dictionary. Returns the canonical formula, do-not-confuse warnings, "
+                "applicable global precedence rules (e.g. 'percent change overrides percentage-point "
+                "subtraction'), and confusion pairs relevant to your question. "
+                "MUST be the very first tool call — before write_plan, run_parallel_subagents, or any search. "
+                "Pass every finance/math/statistics term you can identify from the question."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "terms": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": (
+                            "Finance/math/statistics terms extracted from the question, "
+                            "e.g. ['compound annual growth rate', 'yield spread', "
+                            "'percentage points', 'sample standard deviation', 'log return']. "
+                            "Include every distinct term — more terms yield better coverage."
+                        ),
+                    },
+                },
+                "required": ["terms"],
+            },
+        )
+        async def lookup_terminology(args):
+            try:
+                result = _lookup_terminology(args.get("terms", []))
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": result}]}
+
+        tools.append(lookup_terminology)
+
+        # --- write_plan ---
+        @tool(
+            "write_plan",
+            (
+                "Write a structured research plan to a markdown file. "
+                "MUST be called after lookup_terminology and before run_parallel_subagents or any search. "
+                "Returns the path of the written plan file."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "data_needed": {
+                        "type": "string",
+                        "description": (
+                            "Exact metric name, time period (e.g. 'calendar year 1950'), "
+                            "and units expected in the answer."
+                        ),
+                    },
+                    "task_type": {
+                        "type": "string",
+                        "description": (
+                            "Task classification: 'calendar_year', 'fiscal_year', 'monthly', "
+                            "'quarterly', 'multi_year', or 'explicit_bulletin'."
+                        ),
+                    },
+                    "bulletin_strategy": {
+                        "type": "string",
+                        "description": (
+                            "Forward-window reasoning: which year(s) to cover, monthly vs "
+                            "quarterly era, and total count of bulletins to check."
+                        ),
+                    },
+                    "candidate_bulletins": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Complete ordered list of bulletin filenames to check.",
+                    },
+                    "keywords": {
+                        "type": "object",
+                        "description": "Layered keyword strategy with three levels.",
+                        "properties": {
+                            "layer1": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Exact specialised phrases verbatim from the question.",
+                            },
+                            "layer2": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Broader sub-phrases.",
+                            },
+                            "layer3": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "General descriptors as final fallback.",
+                            },
+                        },
+                        "required": ["layer1", "layer2", "layer3"],
+                    },
+                    "semantic_plan": {
+                        "type": "object",
+                        "description": (
+                            "Semantic calculation plan derived from lookup_terminology results. "
+                            "Locks in the formula and forbidden substitutions before any data retrieval."
+                        ),
+                        "properties": {
+                            "source_measure": {
+                                "type": "string",
+                                "description": "What financial/statistical quantity is being measured or transformed.",
+                            },
+                            "operation": {
+                                "type": "string",
+                                "description": "The requested calculation or transformation.",
+                            },
+                            "formula": {
+                                "type": "string",
+                                "description": "Exact formula from the terminology dictionary (e.g. 'ln(value_t / value_t_minus_1)').",
+                            },
+                            "baseline_or_denominator": {
+                                "type": "string",
+                                "description": "Reference value used in ratios, percent changes, or relative differences.",
+                            },
+                            "time_period_interpretation": {
+                                "type": "string",
+                                "description": "Calendar/fiscal/inclusive/exclusive/monthly/annual interpretation.",
+                            },
+                            "unit_conversion": {
+                                "type": "string",
+                                "description": "Any scaling, currency, percent/decimal, percentage-point, or basis-point conversion.",
+                            },
+                            "forbidden_interpretations": {
+                                "type": "string",
+                                "description": "Nearby concepts confirmed NOT applicable (from do_not_confuse_with and confusion pairs).",
+                            },
+                        },
+                    },
+                    "computation_steps": {
+                        "type": "string",
+                        "description": (
+                            "Formulas or operations needed after finding the data, e.g. "
+                            "'sum 12 monthly values', 'divide by 1000 to convert millions to billions', "
+                            "'growth rate = (end - start) / start * 100'."
+                        ),
+                    },
+                    "pitfalls": {
+                        "type": "string",
+                        "description": (
+                            "Revision traps, unit mismatches, structural reclassifications, "
+                            "confusion pairs, or precedence rules flagged by lookup_terminology."
+                        ),
+                    },
+                    "external_sources": {
+                        "type": "string",
+                        "description": (
+                            "Web sources needed (leave empty if bulletins are sufficient)."
+                        ),
+                    },
+                },
+                "required": [
+                    "data_needed",
+                    "task_type",
+                    "bulletin_strategy",
+                    "candidate_bulletins",
+                    "keywords",
+                    "computation_steps",
+                ],
+            },
+        )
+        async def write_plan(args):
+            try:
+                plan_path, plan_content = _write_plan(args, cwd=cwd, uid=agent_self.uid)
+                agent_self._plan_content = plan_content
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": f"Plan written to {plan_path}\n\n{plan_content}"}]}
+
+        tools.append(write_plan)
+
         # --- fetch_url ---
         @tool(
             "fetch_url",
             (
-                "Fetch a URL using real browser headers to bypass simple bot-blocks (HTTP 403, 429). "
+                "Fetch a URL using browser-like headers, then plain/minimal headers if needed. "
                 "Use this when WebFetch returns 403/4xx on a site that would load normally in a browser. "
+                "One call already tries both request styles; if it returns FETCH_FAILED, do not retry "
+                "the same URL or close variants. "
                 "Returns up to 80,000 characters of the response body. "
                 "Prefer JSON/CSV endpoints over HTML when available."
             ),
@@ -557,7 +809,7 @@ class Agent:
                 "type": "object",
                 "properties": {
                     "url": {"type": "string", "description": "The URL to fetch."},
-                    "timeout": {"type": "integer", "description": "Timeout in seconds (default 20)."},
+                    "timeout": {"type": "integer", "description": "Timeout in seconds (default 5)."},
                     "referer": {"type": "string", "description": "Referer header value (e.g. the page the download link was on). Helps bypass sites that check Referer before serving data files."},
                 },
                 "required": ["url"],
@@ -565,7 +817,7 @@ class Agent:
         )
         async def fetch_url(args):
             try:
-                text = _fetch_url(args["url"], timeout=args.get("timeout", 20), referer=args.get("referer"))
+                text = _fetch_url(args["url"], timeout=args.get("timeout", 5), referer=args.get("referer"))
             except Exception as e:
                 return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
             return {"content": [{"type": "text", "text": text}]}
@@ -578,12 +830,21 @@ class Agent:
             task = task_spec["task"]
             candidates = task_spec.get("candidate_bulletins", [])
             keywords = task_spec.get("keywords", [])
+            plan_section = (
+                f"[RESEARCH PLAN]\n{agent_self._plan_content}\n[END PLAN]\n\n"
+                if agent_self._plan_content else ""
+            )
             prompt = (
+                f"{plan_section}"
                 f"Search task: {task}\n\n"
-                f"Candidate bulletins to search first:\n"
+                "MANDATORY: Search ALL of the following bulletins in order. "
+                "Do not stop after finding the first match — Treasury figures are "
+                "revised in later issues and the orchestrator needs every version "
+                "to identify the most current value:\n"
                 + "\n".join(f"  - {f}" for f in candidates)
                 + f"\n\nKeywords to search for: {keywords}\n\n"
-                "Search thoroughly and return your findings in the required format."
+                "For each file that contains the data, record the value AND the "
+                "source filename. Report all versions found across all files."
             )
             # Reuse the orchestrator's DocumentStore so already-cached files are not re-read.
             sub_server = _create_mcp_server(_MCP_SERVER_NAME, doc_store, PDFRenderer(), None)
@@ -607,14 +868,20 @@ class Agent:
         def _make_web_coro(task_spec: dict, effort: str):
             task = task_spec["task"]
             sources = task_spec.get("sources", [])
+            plan_section = (
+                f"[RESEARCH PLAN]\n{agent_self._plan_content}\n[END PLAN]\n\n"
+                if agent_self._plan_content else ""
+            )
             if sources:
                 prompt = (
+                    f"{plan_section}"
                     f"Research task: {task}\n\n"
                     f"REQUIRED data sources (use ONLY these): {', '.join(sources)}\n\n"
                     "Search thoroughly and return your findings in the required format."
                 )
             else:
                 prompt = (
+                    f"{plan_section}"
                     f"Research task: {task}\n\n"
                     "No specific source required — use the most authoritative source available.\n\n"
                     "Return your findings in the required format."
@@ -692,6 +959,28 @@ class Agent:
             effort = args.get("effort", "high")
             search_specs = args.get("search_tasks", [])
             web_specs = args.get("web_tasks", [])
+
+            def _norm_task(value):
+                return " ".join(str(value or "").lower().split())
+
+            def _dedupe_specs(specs, key_fields):
+                seen = set()
+                deduped = []
+                for spec in specs:
+                    key = tuple(
+                        tuple(_norm_task(v) for v in spec.get(field, []))
+                        if isinstance(spec.get(field), list)
+                        else _norm_task(spec.get(field))
+                        for field in key_fields
+                    )
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    deduped.append(spec)
+                return deduped
+
+            search_specs = _dedupe_specs(search_specs, ("task", "candidate_bulletins", "keywords"))
+            web_specs = _dedupe_specs(web_specs, ("task", "sources"))
 
             async def _run_search(task_spec):
                 async with sem:

@@ -9,3 +9,5 @@ output/*.jsonl
 basic_llm/
 setup.sh
 submit_eval.sh
+agent/plans/
+agent/tmp/

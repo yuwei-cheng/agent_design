@@ -18,6 +18,7 @@ import random
 import re
 import sys
 import traceback
+from pathlib import Path
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO_ROOT)
@@ -35,7 +36,7 @@ DATA_PATH = os.path.join(REPO_ROOT, "officeqa_pro.csv")
 DEFAULT_MODEL = "claude-opus-4-7"
 DEFAULT_EFFORT = "max"
 DEFAULT_OUTPUT = os.path.join(os.path.dirname(__file__), "results_agent.jsonl")
-DEFAULT_CONCURRENCY = 10
+DEFAULT_CONCURRENCY = 15
 DEFAULT_MAX_SUBAGENTS = 5
 DEFAULT_TRACE_DIR: str | None = None
 
@@ -167,10 +168,12 @@ async def run_async(
     concurrency: int,
     trace_dir: str | None,
     max_subagents: int,
+    exclude_uids: set[str] | None = None,
 ) -> None:
     questions = load_questions(DATA_PATH, difficulty=difficulty, limit=limit)
     done_uids = load_done_uids(output_path) if resume else set()
-    pending = [q for q in questions if q["uid"] not in done_uids]
+    skip = done_uids | (exclude_uids or set())
+    pending = [q for q in questions if q["uid"] not in skip]
 
     if trace_dir:
         Path(trace_dir).mkdir(parents=True, exist_ok=True)
@@ -205,8 +208,9 @@ def run(
     concurrency: int,
     trace_dir: str | None,
     max_subagents: int,
+    exclude_uids: set[str] | None = None,
 ) -> None:
-    asyncio.run(run_async(output_path, model, effort, tolerance, difficulty, limit, resume, retry_delay, concurrency, trace_dir, max_subagents))
+    asyncio.run(run_async(output_path, model, effort, tolerance, difficulty, limit, resume, retry_delay, concurrency, trace_dir, max_subagents, exclude_uids))
 
 
 def main() -> None:
@@ -273,6 +277,13 @@ def main() -> None:
         default=DEFAULT_MAX_SUBAGENTS,
         help=f"Max subagents running concurrently per question (default: {DEFAULT_MAX_SUBAGENTS})",
     )
+    parser.add_argument(
+        "--exclude-uids",
+        nargs="+",
+        default=[],
+        metavar="UID",
+        help="UIDs to skip (space-separated)",
+    )
     args = parser.parse_args()
 
     run(
@@ -287,6 +298,7 @@ def main() -> None:
         concurrency=args.concurrency,
         trace_dir=args.trace_dir,
         max_subagents=args.max_subagents,
+        exclude_uids=set(args.exclude_uids) if args.exclude_uids else None,
     )
 
 

@@ -30,9 +30,6 @@ if NVM_NODE_BIN not in os.environ.get("PATH", ""):
     os.environ["PATH"] = NVM_NODE_BIN + ":" + os.environ["PATH"]
 
 from agent.tools import TMP_DIR
-print(f"pdf tools: find_pdf_page (text search) + read_pdf_pages (visual fallback, last resort)")
-print(f"tmp_dir  : {TMP_DIR}  (exists={TMP_DIR.exists()})")
-
 from agent.agent import Agent
 from reward import score_answer
 
