@@ -11,3 +11,6 @@ setup.sh
 submit_eval.sh
 agent/plans/
 agent/tmp/
+run_correct.py
+run_single.py
+run_wrong.py
