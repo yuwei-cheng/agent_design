@@ -17,7 +17,7 @@ Additional details:
 
 OfficeQA evaluates how well AI systems can reason over real-world documents to answer complex questions. The benchmark uses historical U.S. Treasury Bulletin PDFs (1939-2025), which contain dense financial tables, charts, and text data.
 
-**Repository Contents:**
+**Repository Contents:** 
 - `officeqa_pro.csv` - The default benchmark for evaluating frontier models (N=133)
 - `officeqa_full.csv` - A version of the benchmark containing additional easier questions to hillclimb systems on (N=246)
 - `reward.py` - Evaluation script for scoring model outputs
