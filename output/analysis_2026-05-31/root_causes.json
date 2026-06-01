@@ -1,0 +1,70 @@
+{
+  "vintage_or_source": [
+    "UID0003",
+    "UID0018",
+    "UID0101",
+    "UID0204",
+    "UID0058",
+    "UID0179",
+    "UID0005",
+    "UID0007",
+    "UID0039",
+    "UID0056",
+    "UID0130",
+    "UID0140",
+    "UID0155",
+    "UID0194",
+    "UID0226",
+    "UID0065",
+    "UID0124",
+    "UID0135",
+    "UID0175",
+    "UID0193",
+    "UID0227",
+    "UID0233",
+    "UID0238"
+  ],
+  "interpretation_or_convention": [
+    "UID0017",
+    "UID0096",
+    "UID0237",
+    "UID0122",
+    "UID0172",
+    "UID0102",
+    "UID0177",
+    "UID0230",
+    "UID0036",
+    "UID0069",
+    "UID0100",
+    "UID0110",
+    "UID0113",
+    "UID0147",
+    "UID0150",
+    "UID0154",
+    "UID0165",
+    "UID0216",
+    "UID0240"
+  ],
+  "scorer_bug": [
+    "UID0196",
+    "UID0120"
+  ],
+  "precision": [
+    "UID0183",
+    "UID0188"
+  ],
+  "other": [
+    "UID0030",
+    "UID0223"
+  ],
+  "calculation": [
+    "UID0201",
+    "UID0220"
+  ],
+  "format": [
+    "UID0245"
+  ],
+  "harness_error": [
+    "UID0246"
+  ]
+}

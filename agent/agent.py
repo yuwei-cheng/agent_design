@@ -2,8 +2,9 @@
 Orchestrator agent with parallel subagents.
 
 Architecture:
-  Orchestrator (claude-opus-4-7, effort=max)
+  Orchestrator (claude-opus-4-8, effort=max)
     └─ run_parallel_subagents → SearchAgent(s) + WebAgent(s) run simultaneously
+       (subagents inherit the orchestrator's model)
 
 Custom document tools (list_documents, search_document, read_document,
 find_pdf_page, read_pdf_pages, python_repl) are exposed via in-process MCP servers.
@@ -46,7 +47,20 @@ _DOC_TOOL_NAMES = [
     "read_pdf_pages",
     "crop_pdf_region",
 ]
-_ALL_MCP_TOOL_NAMES = _DOC_TOOL_NAMES + ["python_repl", "fetch_url"]
+
+# PTC port: the orchestrator does NOT get direct text-extraction tools
+# (search_document / read_document / find_pdf_page). Those are bound INSIDE its
+# python_repl so document values are extracted by code, never re-typed from
+# prose. It keeps list_documents (small output) and the PDF render/crop tools
+# (they return file paths, not text). Subagents keep all direct doc tools —
+# their contexts are disposable.
+_ORCHESTRATOR_MCP_TOOL_NAMES = [
+    "list_documents",
+    "read_pdf_pages",
+    "crop_pdf_region",
+    "python_repl",
+    "fetch_url",
+]
 
 # run_parallel_subagents is the single dispatch path; the two single-type tools
 # are intentionally absent so the orchestrator cannot call them sequentially.
@@ -57,7 +71,7 @@ _ORCHESTRATOR_TOOLS = [
     "mcp__officeqa__lookup_terminology",
     "mcp__officeqa__write_plan",
     "mcp__officeqa__run_parallel_subagents",
-] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _ALL_MCP_TOOL_NAMES]
+] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _ORCHESTRATOR_MCP_TOOL_NAMES]
 
 _SEARCH_AGENT_TOOLS = ["Read"] + [f"mcp__{_MCP_SERVER_NAME}__{t}" for t in _DOC_TOOL_NAMES]
 
@@ -75,8 +89,15 @@ def _build_doc_tools(
     doc_store: DocumentStore,
     pdf_renderer: PDFRenderer | None = None,
     repl: PythonREPL | None = None,
+    text_tools: bool = True,
 ) -> list:
-    """Return @tool-decorated callables for document access, closing over the given instances."""
+    """Return @tool-decorated callables for document access, closing over the given instances.
+
+    text_tools=False (PTC orchestrator mode): the text-extraction tools
+    (search_document / read_document / find_pdf_page) are NOT registered as
+    direct MCP tools — they are reachable only as Python functions bound inside
+    the REPL, so document values flow into computations through code.
+    """
     tools = []
 
     @tool(
@@ -106,112 +127,135 @@ def _build_doc_tools(
 
     tools.append(list_documents)
 
-    @tool(
-        "search_document",
-        (
-            "Search for keywords inside a Treasury Bulletin document and return surrounding context. "
-            "Use this to locate a specific table or data series within a bulletin."
-        ),
-        {
-            "type": "object",
-            "properties": {
-                "filename": {
-                    "type": "string",
-                    "description": "The .txt filename (e.g. 'treasury_bulletin_1941_01.txt').",
-                },
-                "keywords": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "Keywords to search for (e.g. ['national defense', '1940']).",
-                },
-            },
-            "required": ["filename", "keywords"],
-        },
-    )
-    async def search_document(args):
-        try:
-            text = doc_store.search(args["filename"], args["keywords"])
-        except Exception as e:
-            return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
-        return {"content": [{"type": "text", "text": text}]}
-
-    tools.append(search_document)
-
-    @tool(
-        "read_document",
-        (
-            "Read a chunk of a Treasury Bulletin document by character offset. "
-            "Use match_pos (midpoint of a char range from search_document) to center the window. "
-            "Use start to page forward. Output includes line numbers."
-        ),
-        {
-            "type": "object",
-            "properties": {
-                "filename":  {"type": "string", "description": "The .txt filename of the bulletin."},
-                "match_pos": {"type": "integer", "description": "Center window on this char position."},
-                "start":     {"type": "integer", "description": "Start offset (default 0). Ignored if match_pos given."},
-                "length":    {"type": "integer", "description": "Chars to read (default 8000, max 10000)."},
-            },
-            "required": ["filename"],
-        },
-    )
-    async def read_document(args):
-        try:
-            text = doc_store.read(
-                args["filename"],
-                start=args.get("start", 0),
-                length=args.get("length", 8000),
-                match_pos=args.get("match_pos"),
-            )
-        except Exception as e:
-            return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
-        return {"content": [{"type": "text", "text": text}]}
-
-    tools.append(read_document)
-
-    if pdf_renderer is not None:
+    if text_tools:
         @tool(
-            "find_pdf_page",
+            "search_document",
             (
-                "Search all pages of a Treasury Bulletin PDF for keywords and return matching "
-                "PDF page indices with text snippets. Use this to find the correct PDF page index "
-                "before calling read_pdf_pages. "
-                "IMPORTANT: the printed page number inside the document does NOT equal the PDF "
-                "page index — front matter shifts the numbering. Always use this tool to resolve "
-                "the true PDF page index. Do NOT use just to read text."
+                "Search for keywords inside a Treasury Bulletin document and return surrounding context. "
+                "Use this to locate a specific table or data series within a bulletin. "
+                "For tables spanning many lines, raise context_lines (e.g. 40) to capture the "
+                "full table in one window instead of reassembling it across calls."
             ),
             {
                 "type": "object",
                 "properties": {
                     "filename": {
                         "type": "string",
-                        "description": "Bulletin filename (.txt or .pdf).",
+                        "description": "The .txt filename (e.g. 'treasury_bulletin_1941_01.txt').",
                     },
                     "keywords": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Keywords to locate (e.g. ['Chart 1', 'foreign exchange']).",
+                        "description": "Keywords to search for (e.g. ['national defense', '1940']).",
+                    },
+                    "context_lines": {
+                        "type": "integer",
+                        "description": "Lines of context on each side of a match (default 5; use 40+ for full tables).",
+                    },
+                    "max_windows": {
+                        "type": "integer",
+                        "description": "Maximum number of distinct match windows to return (default 10).",
                     },
                 },
                 "required": ["filename", "keywords"],
             },
         )
-        async def find_pdf_page(args):
+        async def search_document(args):
             try:
-                text = pdf_renderer.find_in_pdf(args["filename"], args["keywords"])
+                text = doc_store.search(
+                    args["filename"],
+                    args["keywords"],
+                    context_lines=args.get("context_lines", 5),
+                    max_windows=args.get("max_windows", 10),
+                )
             except Exception as e:
-                import traceback
-                return {"content": [{"type": "text", "text": f"Error: {e}\n{traceback.format_exc()}"}], "is_error": True}
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
             return {"content": [{"type": "text", "text": text}]}
 
-        tools.append(find_pdf_page)
+        tools.append(search_document)
+
+        @tool(
+            "read_document",
+            (
+                "Read a chunk of a Treasury Bulletin document by character offset. "
+                "Use match_pos (midpoint of a char range from search_document) to center the window. "
+                "Use start to page forward. Output includes line numbers."
+            ),
+            {
+                "type": "object",
+                "properties": {
+                    "filename":  {"type": "string", "description": "The .txt filename of the bulletin."},
+                    "match_pos": {"type": "integer", "description": "Center window on this char position."},
+                    "start":     {"type": "integer", "description": "Start offset (default 0). Ignored if match_pos given."},
+                    "length":    {"type": "integer", "description": "Chars to read (default 8000, max 10000)."},
+                },
+                "required": ["filename"],
+            },
+        )
+        async def read_document(args):
+            try:
+                text = doc_store.read(
+                    args["filename"],
+                    start=args.get("start", 0),
+                    length=args.get("length", 8000),
+                    match_pos=args.get("match_pos"),
+                )
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": text}]}
+
+        tools.append(read_document)
+
+    if pdf_renderer is not None:
+        if text_tools:
+            @tool(
+                "find_pdf_page",
+                (
+                    "Search all pages of a Treasury Bulletin PDF for keywords and return matching "
+                    "PDF page indices with text snippets. Use this to find the correct PDF page index "
+                    "before calling read_pdf_pages. "
+                    "IMPORTANT: the printed page number inside the document does NOT equal the PDF "
+                    "page index — front matter shifts the numbering. Always use this tool to resolve "
+                    "the true PDF page index. Do NOT use just to read text."
+                ),
+                {
+                    "type": "object",
+                    "properties": {
+                        "filename": {
+                            "type": "string",
+                            "description": "Bulletin filename (.txt or .pdf).",
+                        },
+                        "keywords": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Keywords to locate (e.g. ['Chart 1', 'foreign exchange']).",
+                        },
+                    },
+                    "required": ["filename", "keywords"],
+                },
+            )
+            async def find_pdf_page(args):
+                try:
+                    text = pdf_renderer.find_in_pdf(args["filename"], args["keywords"])
+                except Exception as e:
+                    import traceback
+                    return {"content": [{"type": "text", "text": f"Error: {e}\n{traceback.format_exc()}"}], "is_error": True}
+                return {"content": [{"type": "text", "text": text}]}
+
+            tools.append(find_pdf_page)
+
+        _read_pdf_desc_page_hint = (
+            "Call find_pdf_page first to get the exact page number. "
+            if text_tools
+            else "Call find_pdf_page(filename, keywords) inside python_repl first to get the exact page number. "
+        )
 
         @tool(
             "read_pdf_pages",
             (
                 "Render specific pages of a Treasury Bulletin PDF as images for visual inspection. "
                 "LAST RESORT ONLY: use exclusively for charts, plots, diagrams that cannot be read "
-                "from the .txt file. Call find_pdf_page first to get the exact page number. "
+                "from the .txt file. " + _read_pdf_desc_page_hint +
                 "Render only the single most relevant page whenever possible. "
                 "Returns rendered image file paths; use crop_pdf_region for targeted zooms."
             ),
@@ -295,13 +339,43 @@ def _build_doc_tools(
         tools.append(crop_pdf_region)
 
     if repl is not None:
-        @tool(
-            "python_repl",
-            (
+        if repl.has_doc_bindings:
+            # PTC port: enumerate the bound document functions with typed
+            # signatures and RETURN FORMAT documentation — mis-guessed return
+            # shapes crash generated code, so this is the key reliability lever.
+            _repl_description = (
+                "Execute Python in a persistent, stateful environment. numpy (np), pandas (pd), "
+                "scipy.stats, math, statistics, re, json are pre-imported. State persists across calls.\n"
+                "These document functions are bound in the environment — call them directly from code:\n"
+                "  list_documents(year_start: int = None, year_end: int = None) -> str\n"
+                "      RETURN FORMAT: header line then one '  filename' per line.\n"
+                "  search_document(filename: str, keywords: list[str], context_lines: int = 5, "
+                "max_windows: int = 10) -> str\n"
+                "      RETURN FORMAT: text windows separated by '\\n\\n---\\n\\n', each headed "
+                "'[<filename> | chars S–E of T]'. Returns a 'No matches...' string if nothing found. "
+                "Use context_lines=40 or more when reading a full table.\n"
+                "  read_document(filename: str, start: int = 0, length: int = 8000, "
+                "match_pos: int = None) -> str\n"
+                "      RETURN FORMAT: '[<filename> | chars S–E of T | lines L1–L2]\\n' + raw text.\n"
+                "  get_document_text(filename: str) -> str\n"
+                "      RETURN FORMAT: complete raw bulletin text (can exceed 1M chars). ALWAYS assign "
+                "to a variable and parse with code; NEVER print it.\n"
+                "  find_pdf_page(filename: str, keywords: list[str]) -> str\n"
+                "      RETURN FORMAT: 'Page N: ...snippet...' line per matching PDF page.\n"
+                "Extract document values with code (search/regex/slice on these functions' returns) and "
+                "compute from those variables — never re-type numbers from prose into code. "
+                "Print ONLY final values and small summary tables — printed output is capped at 20,000 chars."
+            )
+        else:
+            _repl_description = (
                 "Execute Python in a persistent, stateful environment. "
                 "numpy (np), pandas (pd), scipy.stats, math, statistics are pre-imported. "
                 "State persists across calls. Print values to see them."
-            ),
+            )
+
+        @tool(
+            "python_repl",
+            _repl_description,
             {
                 "type": "object",
                 "properties": {
@@ -513,7 +587,7 @@ async def _run_subagent(
 class Agent:
     def __init__(
         self,
-        model: str = "claude-opus-4-7",
+        model: str = "claude-opus-4-8",
         effort: EffortLevel = "max",
         max_turns: int = 80,
         max_subagents: int = 5,
@@ -527,7 +601,9 @@ class Agent:
         self.uid = uid
         self.doc_store = DocumentStore()
         self.pdf_renderer = PDFRenderer()
-        self.repl = PythonREPL()
+        # PTC port: bind document tools into the orchestrator's REPL so values
+        # are extracted from document text by code, never re-typed from prose.
+        self.repl = PythonREPL(doc_store=self.doc_store, pdf_renderer=self.pdf_renderer)
         self._cwd = str(Path(__file__).parents[2])
         self._subagent_sem: asyncio.Semaphore | None = None  # created lazily inside async context
         self._trace_file = None
@@ -566,6 +642,9 @@ class Agent:
 
     async def _run_async(self, question: str) -> str:
         result_received = asyncio.Event()
+        # Shared turn counter: incremented in the message loop, read by the
+        # warning injector inside prompt_stream (P2: turn-budget countdown).
+        turn_counter = [0]
 
         async def prompt_stream():
             yield {
@@ -573,7 +652,47 @@ class Agent:
                 "message": {"role": "user", "content": question},
                 "parent_tool_use_id": None,
             }
-            await result_received.wait()
+            # Inject up to 3 countdown warnings keyed on observed turn count so
+            # the agent consolidates and emits a well-formed FINAL_ANSWER instead
+            # of being silently truncated at max_turns.
+            thresholds = (0.75, 0.85, 0.95)
+            warnings_sent = 0
+            while not result_received.is_set():
+                try:
+                    await asyncio.wait_for(result_received.wait(), timeout=2.0)
+                    break
+                except asyncio.TimeoutError:
+                    pass
+                if result_received.is_set():
+                    break
+                frac = turn_counter[0] / self.max_turns
+                if warnings_sent < 3 and frac >= thresholds[warnings_sent]:
+                    warnings_sent += 1
+                    remaining = self.max_turns - turn_counter[0]
+                    if warnings_sent == 3:
+                        body = (
+                            "You have run out of turns. Provide your FINAL_ANSWER now, in the "
+                            "required format, based on the evidence you already have. Do not "
+                            "start new searches."
+                        )
+                    else:
+                        body = (
+                            "Begin consolidating. Prioritize verification of values you already "
+                            "hold over new searches, and make sure you emit a correctly formatted "
+                            f"FINAL_ANSWER before turn {self.max_turns}."
+                        )
+                    yield {
+                        "type": "user",
+                        "message": {
+                            "role": "user",
+                            "content": (
+                                f"<system_warning><ctx_window>{remaining} turns left, "
+                                f"{turn_counter[0]}/{self.max_turns} used</ctx_window>\n"
+                                f"{body}</system_warning>"
+                            ),
+                        },
+                        "parent_tool_use_id": None,
+                    }
 
         options = ClaudeCodeOptions(
             model=self.model,
@@ -587,12 +706,11 @@ class Agent:
         )
 
         final_text = ""
-        turn = 0
 
         async for message in query(prompt=prompt_stream(), options=options):
             if isinstance(message, AssistantMessage):
-                self._trace_assistant(turn, message)
-                turn += 1
+                self._trace_assistant(turn_counter[0], message)
+                turn_counter[0] += 1
                 for block in message.content:
                     if isinstance(block, TextBlock) and block.text:
                         final_text = block.text
@@ -612,8 +730,12 @@ class Agent:
     # ------------------------------------------------------------------
 
     def _build_orchestrator_mcp_server(self):
-        """Build the orchestrator's MCP server: document tools + run_parallel_subagents."""
-        tools = _build_doc_tools(self.doc_store, self.pdf_renderer, self.repl)
+        """Build the orchestrator's MCP server: document tools + run_parallel_subagents.
+
+        text_tools=False: search_document / read_document / find_pdf_page are NOT
+        direct orchestrator tools — they are bound inside python_repl (PTC port).
+        """
+        tools = _build_doc_tools(self.doc_store, self.pdf_renderer, self.repl, text_tools=False)
 
         doc_store = self.doc_store
         cwd = self._cwd
@@ -838,13 +960,15 @@ class Agent:
                 f"{plan_section}"
                 f"Search task: {task}\n\n"
                 "MANDATORY: Search ALL of the following bulletins in order. "
-                "Do not stop after finding the first match — Treasury figures are "
-                "revised in later issues and the orchestrator needs every version "
-                "to identify the most current value:\n"
+                "Do not stop after finding the first match — the same data point "
+                "can appear in multiple editions with different values, and the "
+                "orchestrator needs every edition's value to apply its vintage policy:\n"
                 + "\n".join(f"  - {f}" for f in candidates)
                 + f"\n\nKeywords to search for: {keywords}\n\n"
                 "For each file that contains the data, record the value AND the "
-                "source filename. Report all versions found across all files."
+                "source filename, plus any p (preliminary) / r (revised) flags and "
+                "relevant footnotes. Report every edition's value with provenance. "
+                "Do not select or recommend a vintage — that is the orchestrator's job."
             )
             # Reuse the orchestrator's DocumentStore so already-cached files are not re-read.
             sub_server = _create_mcp_server(_MCP_SERVER_NAME, doc_store, PDFRenderer(), None)
@@ -853,7 +977,7 @@ class Agent:
             return _run_subagent(
                 prompt=prompt,
                 system_prompt=SEARCH_AGENT_PROMPT,
-                model="claude-opus-4-7",
+                model=agent_self.model,
                 effort=effort,
                 max_turns=40,
                 allowed_tools=_SEARCH_AGENT_TOOLS,
@@ -891,7 +1015,7 @@ class Agent:
             return _run_subagent(
                 prompt=prompt,
                 system_prompt=WEB_AGENT_PROMPT,
-                model="claude-opus-4-7",
+                model=agent_self.model,
                 effort=effort,
                 max_turns=20,
                 allowed_tools=_WEB_AGENT_TOOLS,

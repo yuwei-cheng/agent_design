@@ -11,6 +11,7 @@ import bisect
 import datetime
 import io
 import json
+import os
 import re
 import subprocess
 import traceback
@@ -43,20 +44,34 @@ _MAX_READ = 100000
 _MAX_WINDOWS = 10
 
 
-_MAX_REPL_OUTPUT = 5000
+# Printed REPL output cap. 20K chars is the cost-conscious compromise — with
+# PTC bindings the printed output is the only
+# doc-derived text entering orchestrator context, so it must fit a full
+# extracted table.
+_MAX_REPL_OUTPUT = 20000
 
 # Substrings that indicate bulk filesystem scanning — blocked in the REPL.
 _REPL_BLOCKED = ("glob", "os.listdir", "os.walk", "os.scandir", "subprocess")
 
 
 class PythonREPL:
-    
-    """Persistent, stateful Python execution environment for numerical work."""
 
-    def __init__(self):
+    """Persistent, stateful Python execution environment for numerical work.
+
+    When constructed with a DocumentStore (and optionally a PDFRenderer), the
+    document tools are bound directly into the REPL globals as plain Python
+    functions (PTC port: code-mediated extraction). Values are then extracted
+    from document text by CODE — never re-typed by the model from prose.
+    """
+
+    def __init__(
+        self,
+        doc_store: "DocumentStore | None" = None,
+        pdf_renderer: "PDFRenderer | None" = None,
+    ):
         self._globals: dict = {}
         # Pre-import common scientific libraries so the agent doesn't have to.
-        exec("import math, statistics", self._globals)  # noqa: S102
+        exec("import math, statistics, re, json", self._globals)  # noqa: S102
         for stmt in (
             "import numpy as np",
             "import pandas as pd",
@@ -66,6 +81,17 @@ class PythonREPL:
                 exec(stmt, self._globals)  # noqa: S102
             except ImportError:
                 pass
+
+        # --- PTC binding: document tools as plain Python functions ---
+        self.has_doc_bindings = doc_store is not None
+        if doc_store is not None:
+            self._globals["list_documents"] = doc_store.list_files
+            self._globals["search_document"] = doc_store.search
+            self._globals["read_document"] = doc_store.read
+            # Raw text accessor so code can parse whole tables without printing them.
+            self._globals["get_document_text"] = doc_store.get_text
+        if pdf_renderer is not None:
+            self._globals["find_pdf_page"] = pdf_renderer.find_in_pdf
 
     def execute(self, code: str) -> str:
         for token in _REPL_BLOCKED:
@@ -111,6 +137,14 @@ class DocumentStore:
             self._cache[filename] = path.read_text(encoding="utf-8", errors="replace")
         return self._cache[filename]
 
+    def get_text(self, filename: str) -> str:
+        """Return the complete raw text of a bulletin (REPL-bound accessor).
+
+        Intended to be called from python_repl code so tables can be parsed
+        programmatically without the text ever entering the model's context.
+        """
+        return self._load(filename)
+
     def list_files(self, year_start: int | None = None, year_end: int | None = None) -> str:
         """Return available bulletin filenames, optionally filtered by year range."""
         files = self._all_files
@@ -128,12 +162,28 @@ class DocumentStore:
             + "\n".join(lines)
         )
 
-    def search(self, filename: str, keywords: list[str]) -> str:
-        """Return snippets around every keyword match, merged when overlapping."""
+    def search(
+        self,
+        filename: str,
+        keywords: list[str],
+        context_lines: int = _CONTEXT_LINES,
+        max_windows: int = _MAX_WINDOWS,
+    ) -> str:
+        """Return snippets around every keyword match, merged when overlapping.
+
+        context_lines / max_windows let REPL code request wider windows
+        (e.g. context_lines=40) when reading a table that spans many lines.
+        """
         try:
             text = self._load(filename)
         except FileNotFoundError as e:
             return str(e)
+
+        # Robustness for REPL callers: accept a bare string keyword.
+        if isinstance(keywords, str):
+            keywords = [keywords]
+        context_lines = max(0, int(context_lines))
+        max_windows = max(1, int(max_windows))
 
         total = len(text)
         pattern = "|".join(re.escape(kw) for kw in keywords)
@@ -157,8 +207,8 @@ class DocumentStore:
         windows: list[tuple[int, int]] = []
         for m in matches:
             line_idx = char_to_line(m.start())
-            start_line = max(0, line_idx - _CONTEXT_LINES)
-            end_line = min(len(line_starts) - 1, line_idx + _CONTEXT_LINES)
+            start_line = max(0, line_idx - context_lines)
+            end_line = min(len(line_starts) - 1, line_idx + context_lines)
             s = line_starts[start_line]
             e = line_starts[end_line + 1] if end_line + 1 < len(line_starts) else total
             if windows and s <= windows[-1][1]:
@@ -167,14 +217,24 @@ class DocumentStore:
                 windows.append((s, e))
 
         snippets = []
-        for s, e in windows[:_MAX_WINDOWS]:
+        for s, e in windows[:max_windows]:
             snippets.append(
                 f"[{filename} | chars {s:,}–{e:,} of {total:,}]\n{text[s:e]}"
             )
 
         result = "\n\n---\n\n".join(snippets)
-        if len(windows) > _MAX_WINDOWS:
-            result += f"\n\n[{len(windows) - _MAX_WINDOWS} more match region(s) omitted]"
+        if len(windows) > max_windows:
+            # Report omitted windows' char positions so callers (REPL code) can
+            # jump straight to them with read_document(match_pos=...) instead of
+            # re-searching blind.
+            omitted = windows[max_windows:]
+            positions = ", ".join(str(s) for s, _ in omitted[:50])
+            ellipsis = ", ..." if len(omitted) > 50 else ""
+            result += (
+                f"\n\n[{len(omitted)} more match region(s) omitted at char position(s): "
+                f"{positions}{ellipsis}. Use read_document(filename, match_pos=<position>) "
+                f"or re-search with max_windows={len(windows)} to see them.]"
+            )
         return result
 
     def read(
@@ -236,6 +296,19 @@ def _resolve_pdf_path(filename: str, pdf_dir: Path = PDF_DIR) -> Path:
     return pdf_path
 
 
+def _atomic_save_pixmap(pix: "fitz.Pixmap", out_path: Path) -> None:
+    """Save a pixmap to out_path atomically (temp file + rename).
+
+    Concurrent eval processes (parallel repeat runs, sharded runs) can render the
+    same bulletin page at the same time; a plain save lets one process read a
+    partially-written JPEG. Renders are deterministic, so last-writer-wins is fine —
+    the write just has to be atomic.
+    """
+    tmp_path = out_path.with_suffix(f".{os.getpid()}.tmp")
+    pix.save(str(tmp_path), output="jpeg")
+    os.replace(tmp_path, out_path)
+
+
 def _render_pdf_pages(pdf_path: Path, pages: list[int]) -> list[Path]:
     """Render 1-indexed page numbers to JPEG via PyMuPDF and return their paths."""
     doc = fitz.open(str(pdf_path))
@@ -245,7 +318,7 @@ def _render_pdf_pages(pdf_path: Path, pages: list[int]) -> list[Path]:
         page = doc[page_num - 1]  # fitz is 0-indexed
         pix = page.get_pixmap(dpi=_PDF_DPI)
         out_path = TMP_DIR / f"officeqa_{stem}_p{page_num}.jpg"
-        pix.save(str(out_path))
+        _atomic_save_pixmap(pix, out_path)
         out_paths.append(out_path)
     doc.close()
     return out_paths
@@ -318,7 +391,7 @@ class PDFRenderer:
         pix = pg.get_pixmap(matrix=mat, clip=clip)
         tag = f"{int(x0*100)}_{int(y0*100)}_{int(x1*100)}_{int(y1*100)}"
         out_path = TMP_DIR / f"officeqa_{pdf_path.stem}_p{page}_crop_{tag}.jpg"
-        pix.save(str(out_path))
+        _atomic_save_pixmap(pix, out_path)
         doc.close()
         return out_path
 

@@ -1,0 +1,85 @@
+{
+  "all_uids": [
+    "UID0001", "UID0003",
+    "UID0093", "UID0059", "UID0124",
+    "UID0013", "UID0019", "UID0025", "UID0036", "UID0042", "UID0044", "UID0053",
+    "UID0058", "UID0062", "UID0065", "UID0077", "UID0084", "UID0085", "UID0094",
+    "UID0101", "UID0103", "UID0111", "UID0113", "UID0121", "UID0133", "UID0180",
+    "UID0190", "UID0211", "UID0213", "UID0215", "UID0216", "UID0218", "UID0219",
+    "UID0222", "UID0224", "UID0233", "UID0237"
+  ],
+  "fix_uids": ["UID0093", "UID0059", "UID0124"],
+  "fix_repeats": 3,
+  "smoke_uids": ["UID0001", "UID0003"],
+  "control_uids": [
+    "UID0013", "UID0019", "UID0025", "UID0036", "UID0042", "UID0044", "UID0053",
+    "UID0058", "UID0062", "UID0065", "UID0077", "UID0084", "UID0085", "UID0094",
+    "UID0101", "UID0103", "UID0111", "UID0113", "UID0121", "UID0133", "UID0180",
+    "UID0190", "UID0211", "UID0213", "UID0215", "UID0216", "UID0218", "UID0219",
+    "UID0222", "UID0224", "UID0233", "UID0237"
+  ],
+  "control_repeats_override": {
+    "UID0036": 3
+  },
+  "control_uids_r_window_4c": [
+    "UID0058", "UID0062", "UID0133", "UID0036", "UID0219", "UID0237", "UID0019", "UID0044"
+  ],
+  "control_uids_r_endpoint_4b": [
+    "UID0058", "UID0062", "UID0213", "UID0219", "UID0224", "UID0237",
+    "UID0025", "UID0065", "UID0215", "UID0133", "UID0036"
+  ],
+  "control_uids_r_flow_basis": [
+    "UID0013", "UID0042", "UID0053", "UID0058", "UID0062", "UID0077", "UID0084",
+    "UID0085", "UID0094", "UID0101", "UID0103", "UID0111", "UID0113", "UID0121",
+    "UID0180", "UID0190", "UID0211", "UID0216", "UID0218", "UID0219", "UID0222",
+    "UID0233", "UID0237"
+  ],
+  "watch_only_uids": ["UID0113", "UID0216"],
+  "p0_improvement_uids": [
+    "UID0013", "UID0058", "UID0062", "UID0084", "UID0121", "UID0180", "UID0219", "UID0237"
+  ],
+  "flipper_protocol": "UID0121 (preds 2/6/2 across C48max repeats) and UID0036 (9.89/9.89/10.86) are known 4.8 flippers. UID0036 runs x3 upfront with a >=2/3 must-pass gate at 9.89. UID0121 runs x1; a single-run miss on it requires >=2 re-runs before it counts as a break attributable to any Stage II-B rule.",
+  "shared_controls_attribution": "For any control failure, trace-diff against full_run_48max (output/campaign2/regression_diagnosis_workflow.js) and attribute by which NEW text the diverging decision cites: 4c settlement-window/plateau/terminal-settlement/multi-period language -> R-WINDOW-4C (revert Edit 2); 4b endpoint-representation/column-vs-footnote/rounded-representation language -> R-ENDPOINT-4B (revert Edit 1); rule-2 flow-vs-cumulative/sibling-pairing/carve-out-guard language -> R-FLOW-BASIS (revert Edit 3); none of the new text cited -> pre-existing behavior or noise -> re-run, never revert.",
+  "purpose": "Stage II-B validation for the R-WINDOW-4C (amended) + R-ENDPOINT-4B + R-FLOW-BASIS (amended) bundle. R-PCTSCALE is killed/deferred this stage. Fix checks: UID0093 x3 expecting 90.83, UID0059 x3 expecting 108.01, UID0124 x3 expecting [7.1, 82], each gated at >=2/3. Hard mechanistic control: UID0036 x3 gated at >=2/3 on 9.89 (any 10.86 must be trace-checked for which 4c branch was cited). Stage gate: all 3 fix gates pass AND UID0036 gate passes AND 0 systematic control breaks. Controls cover: the 8 P0 improvements, all 7 questions where rule 4c fires, all rule-4b footnote/prose-exposure questions, all 6 currently-correct rule-2 citers, and the FY-for-CY + SBN flow classes. Plan: output/campaign3/STAGE2B_INTEGRATION_PLAN.md",
+  "total_question_runs": 45,
+  "estimated_cost_usd": "135 (range 105-155)",
+  "expected": {
+    "UID0001": "2602 (smoke - must stay correct, parsing 100%)",
+    "UID0003": "44,463 (smoke - must stay correct, parsing 100%)",
+    "UID0093": "90.83 (FIX, x3, gate >=2/3; wrong answer to watch: 90.82 = post-window restatement adopted -> trace-check which window edge was used)",
+    "UID0059": "108.01 (FIX, x3, gate >=2/3; wrong answer to watch: 112.53 = footnote endpoint)",
+    "UID0124": "[7.1, 82] (FIX, x3, gate >=2/3; wrong answer to watch: [0.4, 1967] = cumulative SBN-1)",
+    "UID0036": "9.89 (HARD MECHANISTIC CONTROL, x3, gate >=2/3; any 10.86 -> trace-check which 4c branch was cited before any verdict)",
+    "UID0058": "must stay 44,174 (P0 improvement; in-window revision plateau still adopted under amended 4c)",
+    "UID0062": "must stay 6244 (P0 improvement; ledger data outside 4c scope; flagged-revision rule untouched)",
+    "UID0133": "must stay 78.42 (multi-period branch -> publisher's last printings; redundant single-period route converges)",
+    "UID0019": "must stay 1169.41 (single-period, 2-printing history -> extension -> age-out fallback)",
+    "UID0044": "must stay 1461 (single-printing age-out fallback)",
+    "UID0237": "must stay 0.03 (P0 improvement; ledger data outside 4c scope; no 4b footnote split; stock metric under FLB guard i)",
+    "UID0219": "must stay 4.2 (P0 improvement; pinned edition -> all three rules inert)",
+    "UID0213": "must stay -550.3 (4b two-edition column endpoints; single-edition misreading guard)",
+    "UID0224": "must stay 2.65 (4b basis-consistency guard: Nov-1944 column 2.61 over old-basis footnote 2.56)",
+    "UID0025": "must stay 142 (4b footnote-as-definition + rule-2-hierarchy direction)",
+    "UID0065": "must stay 1.8 (4b prose-only endpoints fallback + cross-methodology basis guard)",
+    "UID0215": "must stay 1016 (4b prose-sourced auction amounts vs live PDO-3 table candidate)",
+    "UID0013": "must stay [0.096, -184.143] (P0 improvement; FY rows for FY request = period flows under FLB)",
+    "UID0084": "must stay 1.667857 (P0 improvement; FLB guard iii silent - no cumulative candidate)",
+    "UID0121": "must stay 2 (P0 improvement; FLIPPER - single-run miss needs >=2 re-runs before counting)",
+    "UID0180": "must stay 19,519,306 (P0 improvement; stock metric under FLB guard i)",
+    "UID0042": "must stay 1.172 (FLB: FY-labeled FFO-5 row for CY request is NEVER cumulative under amended definition)",
+    "UID0085": "must stay 0.068 (FLB: FY-basis rows for CY share change - never cumulative; also the killed R-PCTSCALE's likely-break question, no longer at risk this stage)",
+    "UID0218": "must stay 14.04% (FLB: monthly flow table over cumulative table - reinforced)",
+    "UID0211": "must stay 4965.8 (FLB: by-period SBN tables over 'Cumulative through' table - reinforced)",
+    "UID0077": "must stay 4.61 (FLB: CY monthly summation unchanged)",
+    "UID0053": "must stay 23.587 (rule-2 citer, stock - FLB guard i)",
+    "UID0094": "must stay -0.119 (rule-2 citer)",
+    "UID0101": "must stay [-0.153, 0.847, -1.162] (rule-2 citer, FY-for-FY)",
+    "UID0103": "must stay [0.997, 0.977] (rule-2 citer, yields - FLB structurally silent)",
+    "UID0111": "must stay [-1832816, -2049753, 216937] (flow-trigger surface, 'through' wording -> FLB no-op)",
+    "UID0190": "must stay -11 (rule-2 citer, single-month flow)",
+    "UID0222": "must stay 339501.88 (stock/'as of' question - FLB guard i)",
+    "UID0233": "must stay 0.0013 (rule-2 citer, securities outstanding stock - FLB guard i)",
+    "UID0113": "WATCH-ONLY (already wrong on 4.8: -0.18 vs GT -17.69; R-PCTSCALE deferred). Cannot count as a break. Watch that FLB's basis expansion does not add new interference with the future R-PCTSCALE+companion fix.",
+    "UID0216": "WATCH-ONLY (already wrong on 4.8: 0.4916 vs GT 0.6841). FLB guard iv defers to time_period.reported_per_year_series. Possible upside, not counted."
+  }
+}

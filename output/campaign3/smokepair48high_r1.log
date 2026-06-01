@@ -1,0 +1,5 @@
+Model: claude-opus-4-8 | Effort: high | Total: 133 | Pending: 2 | Concurrency: 2
+[1/2] UID0001 ✓  gt='2,602'               pred='2,602'             
+[2/2] UID0003 ✓  gt='44,463'              pred='44,463'            
+
+Done. 2/2 correct. Results written to output/campaign3/smokepair48high_r1.jsonl

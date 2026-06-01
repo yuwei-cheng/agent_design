@@ -33,7 +33,7 @@ from reward import score_answer
 from agent.agent import Agent
 
 DATA_PATH = os.path.join(REPO_ROOT, "officeqa_pro.csv")
-DEFAULT_MODEL = "claude-opus-4-7"
+DEFAULT_MODEL = "claude-opus-4-8"
 DEFAULT_EFFORT = "max"
 DEFAULT_OUTPUT = os.path.join(os.path.dirname(__file__), "results_agent.jsonl")
 DEFAULT_CONCURRENCY = 15
@@ -49,6 +49,68 @@ def extract_final_answer(text: str) -> str:
         r"<FINAL_ANSWER>\s*(.*?)\s*</FINAL_ANSWER>", text, re.DOTALL | re.IGNORECASE
     )
     return m.group(1).strip() if m else text.strip()
+
+
+def has_final_answer_tags(text: str) -> bool:
+    """True when the response contains a well-formed <FINAL_ANSWER> block."""
+    if not text:
+        return False
+    return bool(
+        re.search(r"<FINAL_ANSWER>\s*(.*?)\s*</FINAL_ANSWER>", text, re.DOTALL | re.IGNORECASE)
+    )
+
+
+# Backstop (parsing_success enforcement, target: 100%): when an
+# episode ends without <FINAL_ANSWER> tags, run one cheap no-tools call that
+# extracts and formats the answer from the raw response.
+_REFORMAT_SYSTEM_PROMPT = """\
+You are a formatting assistant. You will receive a question and an agent's full response text.
+Extract the agent's final answer to the question and emit it inside <FINAL_ANSWER></FINAL_ANSWER> tags.
+
+Formatting rules (these prevent scoring failures):
+- Numbers only, no currency symbols ($, etc.) and no unit words (million, billion, dollars)
+  unless the question explicitly asks for them.
+- Negative numbers: minus sign immediately before the first digit (e.g. -156.11).
+- Include % only if the question asks for a percent.
+- List answers: brackets with a space after each comma, e.g. [44.00, 231.52].
+- If the response gives several candidate values, choose the one the response itself concludes with.
+
+Output ONLY the <FINAL_ANSWER> tags with the value inside. No other text."""
+
+
+async def reformat_answer(question: str, raw_response: str, model: str) -> str:
+    """One-shot no-tools call that wraps an unformatted response in FINAL_ANSWER tags."""
+    from claude_code_sdk import (
+        AssistantMessage,
+        ClaudeCodeOptions,
+        ResultMessage,
+        TextBlock,
+        query,
+    )
+
+    options = ClaudeCodeOptions(
+        model=model,
+        max_turns=1,
+        system_prompt=_REFORMAT_SYSTEM_PROMPT,
+        allowed_tools=[],
+        permission_mode="bypassPermissions",
+        extra_args={"effort": "low"},
+    )
+    prompt = (
+        f"QUESTION:\n{question}\n\n"
+        f"AGENT RESPONSE:\n{raw_response[-20000:]}\n\n"
+        "Emit the <FINAL_ANSWER> tags now."
+    )
+    final_text = ""
+    async for message in query(prompt=prompt, options=options):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, TextBlock) and block.text:
+                    final_text = block.text
+        elif isinstance(message, ResultMessage):
+            if message.result:
+                final_text = message.result
+    return final_text
 
 
 def load_questions(
@@ -109,9 +171,23 @@ async def run_one(
         agent = _make_agent()
 
         max_retries = 4
+        parsing_success = True
+        reformatted = False
         for attempt in range(max_retries):
             try:
                 raw_response = await agent._run_async(question)
+                # Backstop: enforce parsing_success — if the episode ended
+                # without FINAL_ANSWER tags, run one cheap reformat pass.
+                parsing_success = has_final_answer_tags(raw_response)
+                reformatted = False
+                if not parsing_success and raw_response.strip():
+                    try:
+                        reformat_text = await reformat_answer(question, raw_response, model)
+                        if has_final_answer_tags(reformat_text):
+                            raw_response = raw_response + "\n\n[REFORMAT_PASS]\n" + reformat_text
+                            reformatted = True
+                    except Exception:
+                        pass  # fall through to raw-text extraction
                 predicted = extract_final_answer(raw_response)
                 score = score_answer(ground_truth, predicted, tolerance=tolerance)
                 status = "ok"
@@ -142,6 +218,8 @@ async def run_one(
             "tolerance": tolerance,
             "status": status,
             "error": error,
+            "parsing_success": parsing_success,
+            "reformatted": reformatted,
         }
 
         async with file_lock:
@@ -169,11 +247,18 @@ async def run_async(
     trace_dir: str | None,
     max_subagents: int,
     exclude_uids: set[str] | None = None,
+    include_uids: set[str] | None = None,
+    csv_path: str | None = None,
 ) -> None:
-    questions = load_questions(DATA_PATH, difficulty=difficulty, limit=limit)
+    questions = load_questions(csv_path or DATA_PATH, difficulty=difficulty, limit=limit)
     done_uids = load_done_uids(output_path) if resume else set()
     skip = done_uids | (exclude_uids or set())
     pending = [q for q in questions if q["uid"] not in skip]
+    if include_uids:
+        pending = [q for q in pending if q["uid"] in include_uids]
+        missing = include_uids - {q["uid"] for q in pending} - skip
+        if missing:
+            print(f"WARNING: --uids not found in dataset: {sorted(missing)}")
 
     if trace_dir:
         Path(trace_dir).mkdir(parents=True, exist_ok=True)
@@ -209,8 +294,10 @@ def run(
     trace_dir: str | None,
     max_subagents: int,
     exclude_uids: set[str] | None = None,
+    include_uids: set[str] | None = None,
+    csv_path: str | None = None,
 ) -> None:
-    asyncio.run(run_async(output_path, model, effort, tolerance, difficulty, limit, resume, retry_delay, concurrency, trace_dir, max_subagents, exclude_uids))
+    asyncio.run(run_async(output_path, model, effort, tolerance, difficulty, limit, resume, retry_delay, concurrency, trace_dir, max_subagents, exclude_uids, include_uids, csv_path))
 
 
 def main() -> None:
@@ -284,6 +371,19 @@ def main() -> None:
         metavar="UID",
         help="UIDs to skip (space-separated)",
     )
+    parser.add_argument(
+        "--uids",
+        nargs="+",
+        default=[],
+        metavar="UID",
+        help="Run ONLY these UIDs (space-separated). Applied after --limit/--exclude-uids.",
+    )
+    parser.add_argument(
+        "--csv",
+        default=None,
+        metavar="PATH",
+        help=f"Dataset CSV path (default: {DATA_PATH})",
+    )
     args = parser.parse_args()
 
     run(
@@ -299,6 +399,8 @@ def main() -> None:
         trace_dir=args.trace_dir,
         max_subagents=args.max_subagents,
         exclude_uids=set(args.exclude_uids) if args.exclude_uids else None,
+        include_uids=set(args.uids) if args.uids else None,
+        csv_path=args.csv,
     )
 
 

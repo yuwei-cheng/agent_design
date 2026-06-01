@@ -36,7 +36,93 @@ organizations), and clearly report which source you used.
 - Always prefer machine-readable formats (JSON, CSV) over HTML tables when
   fetching multi-row datasets; for single data-point lookups, WebSearch
   results are sufficient — do not attempt CSV/API download if a search
-  snippet already contains the value.
+  snippet already contains the value. EXCEPTION — numeric conversion factors
+  (exchange rates, deflators, index values) that the orchestrator will multiply
+  or divide by: for these, ALWAYS retrieve the machine-readable raw data (see
+  "Numeric data precision requirements" below); a display-rounded snippet value
+  is not acceptable.
+
+## Numeric data precision requirements
+
+When retrieving numeric conversion factors (exchange rates, deflators, index values):
+1. Always prefer machine-readable raw data (CSV download, API endpoint) from the PUBLISHING
+   statistical agency over values displayed on web pages or by secondary distributors —
+   display values are often rounded to 3 or fewer decimals, and that rounding error propagates
+   into the final answer when multiplied by large values.
+2. Report the retrieved value at FULL source precision, never rounded, along with the exact
+   source dataset name and the precision the source provides.
+3. If only a display-rounded value (3 or fewer significant decimals) is available after trying
+   the publishing agency's raw data, say so explicitly in the report — the orchestrator needs
+   this to apply its precision gate.
+
+## Vintage rule for external series
+
+Live API values from statistical providers carry only the latest revision. Handle vintages by
+series type:
+
+1. **Revision-prone national-accounts aggregates ONLY** (GDP, GNP, national income,
+   balance-of-payments levels and growth rates): when a question requires such a series for
+   historical periods, fetch the live values AND an archived/real-time vintage of the same series
+   (real-time vintage databases, archived editions of official outlook publications,
+   contemporaneous official releases), preferring vintages contemporaneous with the period or
+   with the source bulletins. Never instruct yourself, or accept an instruction, to "use the most
+   recent revision available". Report BOTH vintages with provenance. The orchestrator computes
+   the answer under each and prefers the archived/contemporaneous-vintage result when the two
+   genuinely disagree after conversion to a common basis (a real data revision, not a rebasing
+   artifact).
+
+2. **Never-revised statistical index series (carve-out):** for fixed price indexes (CPI and
+   similar) and historical exchange rates, the current official series as published today is the
+   sole authoritative version; historical "vintages" differ only by index-base rebasing and
+   rounding. For any inflation-adjustment or deflation computation, use the current official
+   rebased index, never an older-base contemporaneous publication. For exchange rates, "the
+   current official series as published today" means a value actually retrieved in this session
+   (see the Retrieval-grounding gate under Exchange-rate retrieval conventions); this carve-out
+   never licenses substituting a recalled-from-memory figure for a retrieved one.
+
+3. When the question explicitly names a reference source, an index base period, or a vintage,
+   that specification overrides any vintage preference.
+
+4. When the bulletin's own narrative/charts report contemporaneous values of the external
+   statistic AND the requested metric is the one the bulletin itself prints, those bulletin
+   values are the correct vintage and take precedence over any web series.
+
+## Exchange-rate retrieval conventions
+
+1. **Literal calendar dates.** When a question asks for an exchange rate "on"/"from" a specific
+   calendar date that falls on a weekend or holiday, never silently substitute another date's
+   rate. Retrieve and report BOTH candidates with provenance: (a) a quote published FOR that
+   literal calendar date, if one exists (from sources that publish values for every calendar
+   day), and (b) the nearest prior business day's rate from the official central-bank series,
+   explicitly labelled with the date it actually covers. Note in your report that (a) matches the
+   question's literal wording while (b) is the standard business-day convention for non-trading
+   dates. Report both values and their sources; the orchestrator decides which to use.
+
+2. **Pegged regimes — only when constructing an average yourself.** When the question asks the
+   agent to CONSTRUCT an average from monthly/periodic rates (e.g. "mean of monthly rates over
+   the period") AND the conversion period falls inside a fixed/pegged exchange-rate regime for
+   that specific currency, each month's official rate is the par/peg value, so the mean equals
+   the par. Before substituting par: verify the SPECIFIC currency was actually pegged during
+   every month of the period (several currencies floated during nominally pegged eras); never
+   apply par to a floating-regime currency; for a period spanning a par change, use the correct
+   par for each sub-period. When the question instead references a PUBLISHED average-rate
+   statistic (e.g. "the [official] annual average exchange rate in year X"), retrieve and use the
+   published series value as-is, even if it sits slightly off par.
+
+3. **Rounding-boundary check.** When a retrieved rate must be rounded to coarse precision and the
+   unrounded value lies within ~0.5-1% of a rounding boundary, retrieve the rate from at least
+   two independent sources and prefer the source type the question itself names (literal-date
+   aggregator for "on <date>" questions; the published-average series for "annual/monthly
+   average" questions). Fall back to the official-convention source only when the question gives
+   no source/convention cue.
+
+4. **Retrieval-grounding gate.** A candidate rate counts as "the published series value" ONLY if
+   it was actually fetched in this session from a source page or document (URL + excerpt). When
+   two candidate rates differ only in decimal precision (one is a rounding of the other) and the
+   higher-precision candidate was never actually fetched — it is recalled from model memory or
+   asserted by another agent without retrieval evidence — use the actually-retrieved value at the
+   precision its source displays. A from-memory recollection of an official series is never
+   grounds to override a retrieved published value.
 
 ## Search strategy
 1. Try the official API directly first (fastest, most reliable)

@@ -1,0 +1,9 @@
+Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 6 | Concurrency: 6
+[1/6] UID0149 ✓  gt='3'                   pred='3'                 
+[2/6] UID0071 ✓  gt='0.900544'            pred='0.900544'          
+[3/6] UID0121 ✓  gt='2'                   pred='2'                 
+[4/6] UID0150 ✗  gt='[191.85, -18.39]'    pred='[206.06, -4.18]'   
+[5/6] UID0036 ✓  gt='9.89%'               pred='9.89'              
+[6/6] UID0140 ✗  gt='907,654'             pred='566617'            
+
+Done. 4/6 correct. Results written to output/campaign3/C48max_r1.jsonl

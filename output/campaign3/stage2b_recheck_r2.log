@@ -1,0 +1,6 @@
+Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 3 | Concurrency: 3
+[1/3] UID0237 ✓  gt='0.03'                pred='0.03'              
+[2/3] UID0062 ✗  gt='6,244'               pred='6758'              
+[3/3] UID0084 ✗  gt='1.667857'            pred='0.880714'          
+
+Done. 1/3 correct. Results written to output/campaign3/stage2b_recheck_r2.jsonl
