@@ -1,0 +1,87 @@
+- id: operation.output_scale_percent_wording
+  canonical_term: percent wording attached to the requested output
+  category: operation
+  priority: high
+  aliases:
+  - percentage points
+  - in percentage points
+  - relative difference in percentage points
+  - difference in percentage points
+  - change in percentage points
+  - report your answer in percentage points
+  - expressed as a percent
+  - as a percent value
+  - reported as a percent
+  meaning: 'Output-scale convention: percent or percentage-point wording that the question attaches
+    to its REQUESTED OUTPUT ("relative difference in percentage points", "growth rate expressed as
+    a percent", "report your answer in percentage points") is ALWAYS an output-scale instruction -
+    the answer is reported on the percent / percentage-point scale - in addition to whatever role a
+    formula-precedence rule assigns that same wording for formula selection. A precedence rule
+    chooses the formula; it never deletes the wording''s output-scale role. This entry governs
+    OUTPUT SCALE only; it never changes which formula is used or which denominator is chosen.'
+  rules:
+  - 'Inapplicability guard (check FIRST - two self-disabling conditions): (a) this entry triggers
+    ONLY on percent / percentage-point / pp wording that the question attaches to its requested
+    OUTPUT. Percent or pp units that describe only INPUT data series ("the yields (in percent)",
+    "rates in percentage points", "treat monthly yields as percent values") never count - if the
+    question''s own output request carries no percent/pp wording, this entry does not apply;
+    ignore it entirely. (b) This entry NEVER generalizes to non-percent unit wording: a unit
+    phrase such as "in billions of dollars" or "in millions" attached to a named dimensionless
+    metric (normalized difference, relative difference, percent difference) is NOT an output-scale
+    or formula instruction - it neither changes the metric''s formula nor licenses reporting an
+    unscaled raw difference, and it never licenses multiplying by 100.'
+  - 'Explicit decimal request always wins (check SECOND): when the question''s output request says
+    to report the value as a decimal ("as a decimal", "as a decimal value", "in decimal form",
+    "output all rate values in decimal form"), the answer is reported as a decimal and the
+    percent-scale mandate of this entry NEVER applies - even when percent/pp wording is also
+    attached to the output. An explicit decimal request defeats every other clause of this entry.
+    A format-illustrating parenthetical (e.g. "(if 12.34 is a percent value, 0.1234 is the decimal
+    value)") is not itself a request for either form: the governing phrase is the one that states
+    which form to report ("as a decimal value" vs "as a percent value").'
+  - 'Main rule: when the gates above pass, percent/pp wording attached to the requested output
+    ("relative difference in percentage points", "difference/change in percent", "growth rate
+    expressed as a percent", "what percentage of ...") is an output-scale instruction: report the
+    result on the percent/percentage-point scale. This holds EVEN WHEN a formula-precedence rule
+    (e.g. relative_difference_overrides_plain_percentage_points_when_both_present) ALSO consumes
+    the same wording for formula selection. A precedence rule governs ONLY which formula to use;
+    it never strips the wording of its output-scale role, and "the precedence rule consumed the
+    percent/pp wording" is never a valid reason to report the decimal form.'
+  - 'Scale conversion, not blind multiplication: "percent/pp scale" is the scale on which 1 means
+    one percent / one percentage point. A dimensionless decimal ratio produced by the formula
+    (e.g. a relative difference of -0.1769) is multiplied by 100 (giving -17.69). A value that is
+    ALREADY on the percent/pp scale (e.g. a direct difference of two rates quoted in percent:
+    5.20 - 4.25 = 0.95 percentage points, or a share change already computed in percent) is
+    reported as-is - never multiply an already-percent-scale value by 100 a second time.'
+  - 'Per-value application: in multi-part answers, this entry applies separately to each requested
+    value; only the value(s) whose own output request carries the percent/pp wording are reported
+    on the percent scale. Other requested values in the same answer (correlation coefficients,
+    counts, years, dollar amounts) are never rescaled by this entry.'
+  - 'Check 0 interaction: Check 0''s clause "a percent unit attached to INPUT series never
+    transfers to a derived ratio output" applies ONLY to the units of source data series; it never
+    applies to percent/pp unit phrases in the question''s own output request. Percent/pp wording
+    in the output request IS an explicit percent request for Check 0''s output-scale verification,
+    even when a precedence rule also uses that wording for formula choice.'
+  - 'Anti-rationalization: "the decimal form is robust/stable across computation methods" (or any
+    other meta-argument about which candidate is method-insensitive) is never evidence about the
+    requested output scale. Output scale is decided by the question''s own wording alone (the
+    rules above), never by which candidate value is more stable across methods.'
+  do_not_confuse_with:
+  - percent/pp units attached to INPUT data series only (no percent/pp wording on the output
+    request) - those never force percent output; Check 0's input-series clause governs them
+  - explicit decimal-form output requests ("as a decimal value", "in decimal form") - those always
+    defeat the percent-scale mandate
+  - non-percent unit wording ("in billions of dollars") - never an output-scale instruction, and
+    never a formula instruction for a named dimensionless metric
+  - formula choice (which formula and which denominator to use is governed by the metric's own
+    dictionary entry and the global precedence rules, never by this entry)
+  validation_checks:
+  - Quote the question phrase that attaches percent/pp wording to the requested OUTPUT. If no such
+    phrase exists (percent/pp wording describes only inputs, or there is no percent/pp wording at
+    all), this entry does not apply and must not be cited in the plan or arbitration.
+  - If the question also contains an explicit decimal-form request, confirm the reported value is
+    the decimal form (the decimal request wins over the percent/pp output wording).
+  - If a global precedence rule was applied to the same percent/pp wording for formula choice,
+    confirm the final value is still reported on the percent/pp scale, and confirm the precedence
+    rule was NOT cited as a reason for decimal output.
+  - Confirm a value already on the percent/pp scale (e.g. a difference of two percent-quoted
+    rates) was NOT multiplied by 100 a second time.

@@ -1,0 +1,12 @@
+{
+  "uids": {
+    "UID0030": "chart counting; GT subjectivity (internal audit: not model-fixable)",
+    "UID0227": "ambiguous GT",
+    "UID0223": "GT not reproducible from named sources",
+    "UID0062": "GT requires revised vintage contradicting first-print evidence of 13 other questions",
+    "UID0175": "GT requires revised vintage contradicting first-print evidence of 13 other questions",
+    "UID0120": "scorer bug: GT list without space after comma breaks thousands-separator regex (unfixable agent-side)"
+  },
+  "policy": "These UIDs stay in all runs (they cost nothing extra) but are excluded from 'fixable accuracy' aggregates and never count as evidence for/against an experiment.",
+  "source": "HILLCLIMBING.md \u00a76.5, CLAUDE.md scorer quirks, campaign-1 internal audit"
+}

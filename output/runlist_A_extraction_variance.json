@@ -1,0 +1,13 @@
+{
+  "all_uids": [
+    "UID0100",
+    "UID0130",
+    "UID0244",
+    "UID0245",
+    "UID0183",
+    "UID0201",
+    "UID0161",
+    "UID0177"
+  ],
+  "purpose": "single-cell extraction variance (last-digit flips between runs)"
+}

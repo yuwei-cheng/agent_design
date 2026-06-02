@@ -1,0 +1,262 @@
+{
+  "runlist": "output/runlist_C_assembly_counting_variance.json",
+  "uids": [
+    "UID0140",
+    "UID0150",
+    "UID0121",
+    "UID0149",
+    "UID0071",
+    "UID0036"
+  ],
+  "new": {
+    "label": "NEW (PTC)",
+    "covered": [
+      "UID0140",
+      "UID0150",
+      "UID0121",
+      "UID0149",
+      "UID0071",
+      "UID0036"
+    ],
+    "consistency_rate": 0.5,
+    "n_consistent": 3,
+    "n_multi": 6,
+    "per_run_acc": [
+      0.6666666666666666,
+      0.5,
+      0.5
+    ],
+    "mean_acc": 0.5555555555555555,
+    "mean_per_uid_acc": 0.5555555555555555,
+    "parsing_success_rate": 1.0
+  },
+  "new_per_uid": {
+    "UID0140": {
+      "n_runs": 3,
+      "preds": [
+        "566617",
+        "1,066,714",
+        "566617"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        false,
+        false,
+        false
+      ],
+      "acc": 0.0,
+      "all_correct": false,
+      "all_wrong": true,
+      "parsing_success": true
+    },
+    "UID0150": {
+      "n_runs": 3,
+      "preds": [
+        "[206.06, -4.18]",
+        "[206.06, -4.18]",
+        "[206.06, -4.18]"
+      ],
+      "consistent": true,
+      "correct_per_run": [
+        false,
+        false,
+        false
+      ],
+      "acc": 0.0,
+      "all_correct": false,
+      "all_wrong": true,
+      "parsing_success": true
+    },
+    "UID0121": {
+      "n_runs": 3,
+      "preds": [
+        "2",
+        "6",
+        "2"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        true,
+        false,
+        true
+      ],
+      "acc": 0.6666666666666666,
+      "all_correct": false,
+      "all_wrong": false,
+      "parsing_success": true
+    },
+    "UID0149": {
+      "n_runs": 3,
+      "preds": [
+        "3",
+        "3",
+        "3"
+      ],
+      "consistent": true,
+      "correct_per_run": [
+        true,
+        true,
+        true
+      ],
+      "acc": 1.0,
+      "all_correct": true,
+      "all_wrong": false,
+      "parsing_success": true
+    },
+    "UID0071": {
+      "n_runs": 3,
+      "preds": [
+        "0.900544",
+        "0.900544",
+        "0.900544"
+      ],
+      "consistent": true,
+      "correct_per_run": [
+        true,
+        true,
+        true
+      ],
+      "acc": 1.0,
+      "all_correct": true,
+      "all_wrong": false,
+      "parsing_success": true
+    },
+    "UID0036": {
+      "n_runs": 3,
+      "preds": [
+        "9.89",
+        "9.89",
+        "10.86"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        true,
+        true,
+        false
+      ],
+      "acc": 0.6666666666666666,
+      "all_correct": false,
+      "all_wrong": false,
+      "parsing_success": true
+    }
+  },
+  "baseline": {
+    "label": "BASELINE",
+    "covered": [
+      "UID0140",
+      "UID0150",
+      "UID0121",
+      "UID0149",
+      "UID0071",
+      "UID0036"
+    ],
+    "consistency_rate": 0.0,
+    "n_consistent": 0,
+    "n_multi": 6,
+    "per_run_acc": [
+      0.6666666666666666,
+      0.3333333333333333
+    ],
+    "mean_acc": 0.5,
+    "mean_per_uid_acc": 0.5,
+    "parsing_success_rate": null
+  },
+  "baseline_per_uid": {
+    "UID0140": {
+      "n_runs": 2,
+      "preds": [
+        "907,654",
+        "906,075"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        true,
+        false
+      ],
+      "acc": 0.5,
+      "all_correct": false,
+      "all_wrong": false,
+      "parsing_success": null
+    },
+    "UID0150": {
+      "n_runs": 2,
+      "preds": [
+        "[191.85, -18.39]",
+        "[206.31, -5.46]"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        true,
+        false
+      ],
+      "acc": 0.5,
+      "all_correct": false,
+      "all_wrong": false,
+      "parsing_success": null
+    },
+    "UID0121": {
+      "n_runs": 2,
+      "preds": [
+        "2",
+        "4"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        true,
+        false
+      ],
+      "acc": 0.5,
+      "all_correct": false,
+      "all_wrong": false,
+      "parsing_success": null
+    },
+    "UID0149": {
+      "n_runs": 2,
+      "preds": [
+        "3",
+        "4"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        true,
+        false
+      ],
+      "acc": 0.5,
+      "all_correct": false,
+      "all_wrong": false,
+      "parsing_success": null
+    },
+    "UID0071": {
+      "n_runs": 2,
+      "preds": [
+        "0.894469",
+        "0.900544"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        false,
+        true
+      ],
+      "acc": 0.5,
+      "all_correct": false,
+      "all_wrong": false,
+      "parsing_success": null
+    },
+    "UID0036": {
+      "n_runs": 2,
+      "preds": [
+        "10.86",
+        "9.89"
+      ],
+      "consistent": false,
+      "correct_per_run": [
+        false,
+        true
+      ],
+      "acc": 0.5,
+      "all_correct": false,
+      "all_wrong": false,
+      "parsing_success": null
+    }
+  }
+}

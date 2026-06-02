@@ -1,0 +1,110 @@
+{
+  "created": "2026-05-31",
+  "purpose": "Targeted test subsets for fast hypothesis iteration. Each technique is tested ONLY on its suited subset (2 runs, measure stabilization) before any expansion.",
+  "baseline": "val1/val2 flip patterns are the baseline - no need to re-run baseline",
+  "subsets": {
+    "A_extraction_variance": {
+      "uids": [
+        "UID0100",
+        "UID0130",
+        "UID0244",
+        "UID0245",
+        "UID0183",
+        "UID0201",
+        "UID0161",
+        "UID0177"
+      ],
+      "failure_mode": "single-cell extraction variance (last-digit flips between runs)",
+      "techniques_to_test": [
+        "structured table extraction (N1)",
+        "citation-grounded extraction",
+        "1M context (N2)"
+      ]
+    },
+    "B_vintage_selection_variance": {
+      "uids": [
+        "UID0012",
+        "UID0056",
+        "UID0058",
+        "UID0084",
+        "UID0214"
+      ],
+      "failure_mode": "different edition/source found per run -> different value",
+      "techniques_to_test": [
+        "BM25 deterministic table index",
+        "1M context (N2)"
+      ]
+    },
+    "C_assembly_counting_variance": {
+      "uids": [
+        "UID0140",
+        "UID0150",
+        "UID0121",
+        "UID0149",
+        "UID0071",
+        "UID0036"
+      ],
+      "failure_mode": "multi-value series assembled differently / counting flips",
+      "techniques_to_test": [
+        "structured table extraction (N1)",
+        "retrieval-consensus voting (N3)"
+      ]
+    },
+    "D_stable_near_misses": {
+      "uids": [
+        "UID0018",
+        "UID0039",
+        "UID0194",
+        "UID0228",
+        "UID0230",
+        "UID0240"
+      ],
+      "failure_mode": "consistently within 1% but never exact (precision/rounding/single-value choice)",
+      "techniques_to_test": [
+        "citation-grounded extraction",
+        "structured extraction with totals verification"
+      ]
+    }
+  },
+  "runlist_A_extraction_variance": {
+    "all_uids": [
+      "UID0100",
+      "UID0130",
+      "UID0244",
+      "UID0245",
+      "UID0183",
+      "UID0201",
+      "UID0161",
+      "UID0177"
+    ]
+  },
+  "runlist_B_vintage_selection_variance": {
+    "all_uids": [
+      "UID0012",
+      "UID0056",
+      "UID0058",
+      "UID0084",
+      "UID0214"
+    ]
+  },
+  "runlist_C_assembly_counting_variance": {
+    "all_uids": [
+      "UID0140",
+      "UID0150",
+      "UID0121",
+      "UID0149",
+      "UID0071",
+      "UID0036"
+    ]
+  },
+  "runlist_D_stable_near_misses": {
+    "all_uids": [
+      "UID0018",
+      "UID0039",
+      "UID0194",
+      "UID0228",
+      "UID0230",
+      "UID0240"
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 8 | Concurrency: 8
+[1/8] UID0201 ✓  gt='[0.012, surplus]'    pred='[0.012, surplus]'  
+[2/8] UID0245 ✓  gt='-0.113'              pred='-0.113'            
+[3/8] UID0161 ✓  gt='0.0003'              pred='0.0003'            
+[4/8] UID0130 ✓  gt='925132'              pred='925,132'           
+[5/8] UID0177 ✓  gt='236.7'               pred='236.7'             
+[6/8] UID0183 ✓  gt='0.3267'              pred='0.3267'            
+[7/8] UID0100 ✗  gt='[2.806, 0.030, 8.706]'  pred='[2.81, 0.030, 8.705]'
+[8/8] UID0244 ✗  gt='504.12'              pred='504.03'            
+
+Done. 6/8 correct. Results written to output/campaign3/A48max_r2.jsonl

@@ -1,0 +1,398 @@
+{
+  "fix_groups": [
+    {
+      "group_id": "G01_first_print_default",
+      "title": "Replace 'latest revision wins' with per-period first-print vintage policy",
+      "fix_spec": "In system_prompt.md, replace the revision-policy block ('No source specified in the question -> use the value from the most recently published bulletin (later issue = more authoritative revision)' and 'Prefer the most recently published bulletin that contains all the needed months in a single table (revised values are more accurate)') with: When a question asks for a value attributed to a specific period (month, quarter, fiscal year, survey date) and does not explicitly request revised/final/latest figures and does not pin a later edition, use the value exactly as printed in the EARLIEST bulletin whose tables cover that complete period (the contemporaneous first-print edition), even if labeled preliminary. When a multi-period span is not available in any single bulletin, assemble it by taking each period's value from that period's own first-print bulletin; never adopt a revision that first appears in an edition published after that period's first print (equivalently: reconstruct the data as it stood when the requested span first became fully available, never 'as finally revised'). Never reconstruct a period's value by differencing cumulative figures across editions when an as-printed figure exists. Later editions may be used only to confirm a value or detect parse errors. Keep the existing pinned-source override (question names a specific document/date -> use that exact edition verbatim). Propagate into subagent dispatch: subagents must report the first-print value as the primary figure and later revisions only as secondary annotations, never as the recommended value; remove all 'prefer revised figures' wording from task templates.",
+      "fix_target": "system_prompt",
+      "experiment": "E1_vintage",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0018",
+        "UID0065",
+        "UID0101",
+        "UID0124",
+        "UID0155",
+        "UID0179",
+        "UID0193",
+        "UID0216"
+      ],
+      "supporting_evidence": "8 diagnoses reproduce GT exactly from first-print/contemporaneous values while the agent's wrong answer reproduces exactly from later revised values. In 6 of them (UID0018, UID0101, UID0124, UID0155, UID0179, UID0193) the agent's own subagent had already retrieved and labeled the first-print value, and the orchestrator rejected it explicitly citing the current 'later issue = more authoritative' policy. Official GT source_files in these cases are precisely the first-print editions. UID0216 additionally requires each year's figure from that year's own contemporaneous bulletin (later editions revise the same year-labeled totals)."
+    },
+    {
+      "group_id": "G02_cross_edition_consensus_ocr_repair",
+      "title": "Printed-total reconciliation and cross-edition consensus to detect/repair OCR-corrupted cells",
+      "fix_spec": "Add a mandatory verification rule: (1) When a computation uses component values (e.g., monthly figures) from a table that also prints an aggregate total of those components, sum the components and compare to the printed total. A mismatch larger than expected rounding (~1 unit per component) is an OCR/parse error in a specific cell, never 'rounding tolerance'. Repair it as (printed total) minus (sum of remaining components), and/or by cross-checking the same row in other editions that reprint the table. (2) When the same data point appears in multiple editions and exactly one edition shows a value differing by a small digit-level amount from the value printed identically in two or more other editions, treat the singleton outlier as an OCR artifact (or unwanted revision), not a genuine revision; use the multi-edition consensus value, preferring the candidate most consistent with the table's own printed fiscal-year-to-date or annual total rows.",
+      "fix_target": "system_prompt",
+      "experiment": "E1_vintage",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0007",
+        "UID0018"
+      ],
+      "supporting_evidence": "UID0007: agent's own check exposed a 30-unit mismatch between component sum and printed annual total (pinpointing one corrupt cell) but dismissed it as rounding; repairing that single cell reproduces GT exactly. UID0018: two singleton later-edition values, each one digit higher than the value printed identically in 3 other editions, were adopted as 'revisions'; the consensus values reproduce GT exactly, and the outlier editions' own fiscal-to-date totals contradict the outlier cells."
+    },
+    {
+      "group_id": "G03_revision_search_completeness",
+      "title": "Never restrict which editions are searched; structural qualifiers select rows, not editions; surface both vintages",
+      "fix_spec": "Add to search_protocol.md: (1) Never bound the search for a data point to a fixed forward window after the data period (delete the 2-year-window guidance). Historical series are recomputed and republished many years later; absence of a series from editions inside a window is NOT evidence that no other vintage exists - continue sweeping forward through the whole corpus until the series reappears or the corpus ends. (2) A question qualifier describing a reporting or classification STRUCTURE (e.g., 'the structure in which sub-entity X was still charged to entity Y') selects which row/column/footnote to read; it must NEVER be converted into a restriction on which bulletin editions to search, because later editions retain old structures for historical years. (3) Whenever first-print and later-edition values for the same cell differ, the subagent must report BOTH, with edition provenance and any 'r' revision flags - vintage selection is the orchestrator's job under the global vintage policy, never the subagent's.",
+      "fix_target": "search_protocol",
+      "experiment": "E1_vintage",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0062",
+        "UID0175"
+      ],
+      "supporting_evidence": "UID0062: the agent converted a reporting-structure qualifier into a vintage cap (excluded all later editions) so it never even saw the revised figure GT uses. UID0175: a 2-year forward window ended one issue before the recomputed series first appears, so the agent concluded 'no revision exists'. NOTE: this fix is necessary but NOT sufficient for these two UIDs - their GTs use revised values, which conflicts with the dominant first-print policy (G01); they are listed as expected residual losses."
+    },
+    {
+      "group_id": "G04_long_span_uniform_block_tiling",
+      "title": "Long multi-window spans: tile uniform same-month editions block by block",
+      "fix_spec": "Add to the orchestrator vintage policy: when a requested contiguous multi-year series exceeds the history window of the relevant table (so no single bulletin can supply all values), do not assemble it by taking each year from whichever edition has the latest (or even the very first) print of that year. Instead, tile the span into non-overlapping blocks equal to the table's history window, anchored so the final block ends at the last requested year, and source each entire block from ONE bulletin: the same calendar-month edition for every block, taken from the year immediately following that block's last data year. Prefer the earliest uniform edition month at which every block appears as final (non-estimate) data - in practice the mid-year (June) edition. Never mix per-year vintages across editions within one assembled series; for regression/extrapolation tasks, input-vintage consistency dominates accuracy.",
+      "fix_target": "system_prompt",
+      "experiment": "E1_vintage",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0140"
+      ],
+      "supporting_evidence": "UID0140: GT's 25 inputs are exactly the values printed in five June editions tiling the span in 5-year blocks; the agent's vintage-inconsistent per-year mix (some first prints, some intermediate, some final revisions) shifted a cubic extrapolation by 0.26%. This rule only triggers when the span exceeds one table window, so it cannot interfere with G01 on short-span questions (where per-period first-print and contemporaneous tiling coincide, e.g. the monthly-series cases)."
+    },
+    {
+      "group_id": "G05_term_expenditure_transfer",
+      "title": "Dictionary entry: expenditure transfers to a trust fund are NOT appropriations",
+      "fix_spec": "Add terminology entry 'expenditure transfer (to a trust fund/account)': an intragovernmental payment recorded as a budget EXPENDITURE of the paying fund and a receipt of the receiving fund. In Treasury Bulletin trust-fund tables this is the 'Transfers from General Fund' column (receipts side of the trust fund) or the 'Transfers to [the trust fund]' column listed under Expenditures in budget receipts-and-expenditures tables. It is NOT 'Appropriations by Congress' / appropriations to the trust fund: earmarked tax collections credited to a fund are presented as deductions from budget receipts, not as budget expenditures. Add do_not_confuse_with: appropriations. Validation check: if a table shows both columns, choose the one classified under Expenditures / Transfers from General Fund.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0059"
+      ],
+      "supporting_evidence": "UID0059: agent equated 'expenditure transfers' with 'Appropriations by Congress' at plan time and selected the wrong column even though both columns sat side by side in the subagent report; the bulletin itself classifies appropriations as deductions from receipts, not expenditures. GT reproduced exactly from the Transfers-from-General-Fund column. Prior runs got this right, confirming an interpretation (not retrieval) failure."
+    },
+    {
+      "group_id": "G06_term_computed_interest_charge",
+      "title": "Dictionary entry: 'computed interest charge' is a debt-outstanding term of art, not a budget outlay",
+      "fix_spec": "Add terminology entry 'computed interest charge' / 'computed annual interest charge' / 'computed (nominal) interest charged': a Treasury Bulletin term of art for the table 'Computed Interest Charge and Computed Interest Rate on Federal Securities' (debt-outstanding section) - the annualized interest that would accrue on interest-bearing securities outstanding at period end at their applicable rates. It is NOT the budget-outlay line 'Interest on the public debt' (FFO tables) and NOT actual interest paid. When 'computed' modifies 'interest', search for the Computed Interest Charge table; use its public-debt sub-column (excluding guaranteed securities) when the question scopes to public debt. Companion precedence rule: when a question's data-concept phrase contains a distinctive qualifier matching a bulletin table title verbatim, that term of art takes precedence over generic words elsewhere in the phrase; if two table interpretations remain plausible, dispatch searches for BOTH and pick the one whose title matches the most question qualifiers.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0084"
+      ],
+      "supporting_evidence": "UID0084: lookup_terminology omitted the qualifier 'computed', the plan latched onto the word 'outlays', and all searches targeted budget-outlay tables, so the Computed Interest Charge table was never retrieved. GT reproduced exactly from that table; a prior run that mapped the term correctly scored exact."
+    },
+    {
+      "group_id": "G07_term_within_named_table_metric",
+      "title": "Dictionary rule: derived metrics scoped to a named table use only that table's columns (incl. 'liquidity ratio' as within-table marketable share)",
+      "fix_spec": "Amend the existing liquidity_ratio entry and add a general derived-metric rule: when a question asks for a ratio/metric NOT published in the bulletin and the question names a specific table or section ('specifically [table name]'), construct the metric using ONLY columns from that named table; reject any candidate formula requiring inputs from a different table - especially if those inputs are absent from the source bulletin for the requested years (their absence is decisive evidence the intended formula does not use them). For 'liquidity ratio' scoped to a liabilities table: it means the within-table share = (sum of columns whose headers carry the liquid/marketable qualifier) / (total liabilities to the named holder category), overriding the textbook reserves-over-liabilities definition. Phrasing 'ratio considering only [qualifier] liabilities for liabilities to [holder]' = that within-table share, not a coverage ratio of an external asset stock.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0036"
+      ],
+      "supporting_evidence": "UID0036: agent applied the textbook reserves/liabilities definition; GT is the within-table marketable share computed entirely inside the named liabilities table. Decisive corpus fact: the source bulletin's reserve-assets table does not even cover one of the requested years, so the textbook formula is uncomputable from the cited source. The agent's python cell already contained all six GT inputs - it lost purely on formula choice."
+    },
+    {
+      "group_id": "G08_term_time_index_one_based",
+      "title": "Dictionary entry: regression on a 'period index' uses 1-based consecutive integers",
+      "fix_spec": "Add to the OLS/regression entries: when a question asks for a regression, trend fit, or OLS on a '<time-unit> index' (fiscal year index, time index, period index) without an explicit base, encode the regressor as 1-based consecutive integers (first period = 1, ..., Nth = N). Never use raw 4-digit year values as the regressor when the word 'index' appears. Note: the slope is invariant to the index base but the intercept is not; when multiple encodings are computed as a cross-check, report the 1-based intercept.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0100"
+      ],
+      "supporting_evidence": "UID0100: identical data and slope; the only difference is 0-based vs 1-based index, shifting the intercept by exactly one slope unit. The agent computed the 1-based variant (GT value was in its tool output) but discarded it because its plan had pre-committed to a 0-based default."
+    },
+    {
+      "group_id": "G09_term_intermediate_rounding_cascade",
+      "title": "Dictionary entry: 'intermediate values rounded to X' applies to every intermediate in the chain, round-half-up",
+      "fix_spec": "Add a convention rule: when a question instructs that 'intermediate values' be rounded to a stated precision before computing a final derived statistic, apply that rounding cascade to EVERY intermediate quantity in the chain - the unit-converted inputs AND any derived statistics (quartiles, medians, means, sums) computed from them - using round-half-up, so the quantities entering the final operation are themselves at the stated precision. If ambiguous, compute the candidate readings and prefer the one where rounding binds on the last intermediate step immediately before the final operation (the strictest cascade).",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0102"
+      ],
+      "supporting_evidence": "UID0102: identical data in all editions; GT uniquely reproduced by rounding both the inputs AND the derived quartiles to the stated precision (round-half-up) before the final subtraction; the agent rounded only the inputs. Corpus reproduction confirms no other rounding convention yields GT."
+    },
+    {
+      "group_id": "G10_term_saar_deannualize",
+      "title": "Dictionary entry: de-annualize SAAR rates before averaging; report per-period rate",
+      "fix_spec": "Add a convention rule: when a question asks for a mean (geometric or arithmetic) of period-over-period growth rates that are expressed 'at an annual rate' (SAAR), first de-annualize each observation to its per-period equivalent ((1+r/100)^(1/4)-1 for quarterly data), compute the mean of the per-period growth factors, and report the result as a per-period rate. Do NOT report the result re-annualized unless the question explicitly asks for an annualized result.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0110"
+      ],
+      "supporting_evidence": "UID0110: with the correct contemporaneous data, the de-annualized geometric mean reproduces GT exactly; the agent's annualized form is ~4x larger and wrong under any data vintage. This formula error alone guaranteed failure independent of the data-vintage error."
+    },
+    {
+      "group_id": "G11_term_gini_two_value",
+      "title": "Dictionary entry: Gini coefficient of n listed values uses n(n-1) (sample) normalization",
+      "fix_spec": "Add terminology entry 'Gini coefficient' (of n explicitly listed values): use the n(n-1)-normalized (sample/unbiased) form G = sum_i sum_j |x_i - x_j| / (2*n*(n-1)*mean); for two values this reduces to |a-b|/(a+b). Do NOT use the population (n^2) normalization (mean-absolute-difference / (2*mean)), which gives exactly (n-1)/n times the intended value (exactly half, for two values). Add do_not_confuse_with: population Gini / MAD-based derivation.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0201"
+      ],
+      "supporting_evidence": "UID0201: correct inputs, answer exactly half of GT - the unique signature of the n^2 vs n(n-1) normalization difference. The agent's own plan locked the GT-matching formula |a-b|/(a+b) but the textbook population-Gini prior silently overrode it at computation time; the dictionary has no Gini entry to anchor against."
+    },
+    {
+      "group_id": "G12_term_official_published_rate_precision",
+      "title": "Dictionary entry: 'official' agency rates are used at their published precision",
+      "fix_spec": "Add a convention rule: when a question asks to apply an 'official' published statistical rate from an external agency (e.g., a BLS CPI-U year-over-year / 12-month inflation rate), use the rate at the precision the issuing agency officially publishes (BLS publishes CPI percent changes rounded to one decimal place), not an unrounded ratio recomputed from raw index values. Concretely: derive the percent change from index values, round it to the published precision, then apply that rounded rate in the formula. If results differ, the published-precision result is the answer; the unrounded variant is only a cross-check.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0214"
+      ],
+      "supporting_evidence": "UID0214: identical nominal figure and CPI indexes; GT applies the one-decimal published rate, the agent applied the unrounded recomputed ratio. A prior run using the published-rate convention scored exact - pure convention regression."
+    },
+    {
+      "group_id": "G13_term_range_endpoint_month_matching",
+      "title": "Dictionary entry: 'from [Month Year1] to [Year2]' growth spans end at the same month of Year2",
+      "fix_spec": "Add a date-range convention: when a CAGR/growth-rate question gives a month-anchored start and a year-only end ('from [Month] [Year1] to [Year2]'), interpret the endpoint as the SAME month in the ending year, so the period spans a whole number of years. This is mandatory whenever the result is compared or ratioed against an annual series 'across those same years' (both growth rates must span the same integer year count). End-of-calendar-year is only a secondary cross-check. Companion verification rule: robustness checks on growth computations must vary the ENDPOINT ROW selection (which table date is start/end), not only the elapsed-time divisor.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0219"
+      ],
+      "supporting_evidence": "UID0219: the endpoint month is the sole differentiator - every edition's matching-month value reproduces GT and every edition's December value reproduces the wrong answer, independent of vintage. The agent's reading was also internally inconsistent (9.75-year span ratioed against a 9-year annual series)."
+    },
+    {
+      "group_id": "G14_term_percent_difference_symmetric",
+      "title": "Dictionary entry: 'percent difference BETWEEN' is symmetric (mean denominator); 'from A to B' is directional",
+      "fix_spec": "Add terminology entry 'percent difference' / 'percentage difference' / 'absolute percent(age) difference': when the question asks for the percent difference BETWEEN two quantities and designates neither as the reference (no 'from X to Y', 'relative to', 'compared to', or increase/decrease/growth wording), use the symmetric definition |a-b| / ((a+b)/2) * 100 (denominator = mean of the two values). When the question DOES designate a direction or reference, divide by that reference value. Amend the system-prompt rule 'relative difference -> denominator = earlier period' so it applies only to directional phrasings, yielding to this symmetric definition for 'difference between' phrasings.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0220"
+      ],
+      "supporting_evidence": "UID0220: correct inputs; GT reproduced exactly and only by the symmetric mean-denominator formula. Cross-question evidence shows the GT author's convention is phrasing-dependent: a 'difference from A to B' question scored correct with the directional formula, while this 'difference between A and B' question requires the symmetric one. The current system-prompt rule hard-codes earlier-period denominator for all cases."
+    },
+    {
+      "group_id": "G15_term_variance_population_default",
+      "title": "Dictionary amendment: bare 'variance'/'std dev' defaults to population formula; 'sample' must modify the statistic, not the data",
+      "fix_spec": "Amend the existing variance and standard-deviation entries and the population-vs-sample precedence rule: the bare terms 'variance' / 'standard deviation' default to the population formula (divide by n). Use the (n-1) sample formula only when 'sample' directly modifies the statistic itself ('sample variance', 'sample standard deviation'). When 'sample' modifies the data subset ('the sample months/years X to Y', 'sample period'), it describes which observations to include and does NOT change the estimator. Add this as an explicit confusion-pair with validation check: quote the noun that 'sample' modifies before choosing the denominator.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0175"
+      ],
+      "supporting_evidence": "UID0175: the agent chose n-1 because the question said 'sample calendar months' (modifying the data, not the estimator). Cross-question evidence: explicit 'population standard deviation' questions score correct with /n, an explicit 'sample standard deviations' question scores correct with /(n-1), so bare 'variance' = population. NOTE: this fix alone does not flip this UID (its GT also requires a revised data vintage that conflicts with G01); it prevents the same error on unseen questions."
+    },
+    {
+      "group_id": "G16_term_model_native_units_convert_once",
+      "title": "Dictionary entry: run statistical models on the as-published native-unit series; convert only the outputs, once",
+      "fix_spec": "Add a convention rule: when a question asks for a statistical operation (smoothing, regression, moving average, forecast) on a series published in one currency/unit but requests the answer in a different currency/unit, run the statistical operation on the as-published native series first, then convert only the final outputs (forecast and the actual/comparison value) using a single conversion rate at the forecast/comparison date. Do not convert each historical observation with period-specific rates before modeling, even if the question mentions per-period conversion rates. During verification, compute both orderings; if they diverge materially, the model-in-native-units-then-convert-once result is the answer.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0150"
+      ],
+      "supporting_evidence": "UID0150: identical retrieval (all bulletin quotes correct, same external FX rate as GT); the only divergence is convert-then-model vs model-then-convert. GT reproduced to the cent by modeling in native units and converting once; a prior run using that ordering landed within 1% of GT."
+    },
+    {
+      "group_id": "G17_term_scale_invariance_domain_validity",
+      "title": "Dictionary entry: implied financial metrics must be scale-invariant and satisfy domain constraints; 'unrounded to N decimals' = truncate",
+      "fix_spec": "Add entries for implied-metric questions ('treat document values as instrument prices'): (1) An implied quantity derived from exactly two observations of the same instrument must be invariant to the units/scale of the observations - reject any formula whose answer changes if both observations are multiplied by a constant (e.g., ln of a raw level under a face-value=1 normalization); only ratios/differences of the observations may enter. (2) Derived metrics must satisfy domain constraints: Macaulay duration is a weighted-average time and can never be negative (for a zero-coupon position it equals remaining time to maturity); a negative or absurdly large implied yield/duration means the model closure is wrong - re-derive, never rationalize. For two prices one period apart at constant continuously compounded yield, the scale-invariant implied duration is the log price change divided by the implied per-period yield (= the elapsed period). (3) 'Keep this value unrounded, reported to N decimal places' means truncate to N decimals, not round.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0240"
+      ],
+      "supporting_evidence": "UID0240: agent produced a negative, scale-dependent 'Macaulay duration' (units-of-millions leaked into the answer) and its verification phase rationalized the impossibility instead of treating it as a signal. The scale-invariant closure plus truncation reproduces GT exactly, independent of which balance column is used."
+    },
+    {
+      "group_id": "G18_term_statutory_public_debt_vs_grand_total",
+      "title": "Dictionary entry: 'public debt subject to limitation' excludes guaranteed securities",
+      "fix_spec": "Add terminology entry for statutory debt limitation tables: 'public debt' and 'guaranteed securities' are distinct security classes; both are subject to the limit, and the table's bottom line ('Total amount of securities outstanding subject to statutory debt limitation' / 'Total public debt and guaranteed securities') is their SUM. A question asking for 'public debt subject to / under the statutory debt limitation' means the public-debt-only line (the Second Liberty Bond Act securities row, or the 'Total public debt' row of the application-of-limitation table), never the grand total. Add do_not_confuse_with both directions.",
+      "fix_target": "terminology_dictionary",
+      "experiment": "E2_conventions",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0226"
+      ],
+      "supporting_evidence": "UID0226: right table, right vintage, right formula - only the row was wrong (grand total including guaranteed securities instead of the public-debt-only subtotal). The subagent excerpts in the orchestrator's context contained both rows; verification checked other confusions but never this one."
+    },
+    {
+      "group_id": "G19_table_candidate_enumeration",
+      "title": "Search subagents must enumerate ALL tables/sections matching the requested quantity and report titles verbatim",
+      "fix_spec": "Add to search_protocol.md: (1) Never stop at the first table that reports a requested aggregate. Enumerate EVERY table and section in the candidate bulletin(s) whose title, section heading, or row/column labels name that aggregate or overlap the question's entity phrase (including small or discontinued series), and report each candidate's section heading, table title, exact row/column label, and value verbatim. (2) When a question's measure name contains a structural qualifier ('by issues', 'by holder', 'by maturity class', 'by denomination'), the value must come from a table whose actual title contains that qualifier; never report a summary-table total as 'equivalent' - same-named totals in different tables can differ in coverage. (3) Detailed breakdown tables (ownership surveys, issue-level listings) are published with a 2-3 month lag relative to summary tables, so extend the search window 2-3 editions past the data month even after a summary-table match is found. (4) When two or more tables report the same aggregate and their values disagree (even by one rounding unit), prefer the dedicated single-date snapshot table whose heading names exactly the requested reporting date over a multi-period time-series table where that date is merely one row, sourcing each period's value from that period's own contemporaneous bulletin's snapshot table.",
+      "fix_target": "search_protocol",
+      "experiment": "E3_table_external",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0130",
+        "UID0227",
+        "UID0233"
+      ],
+      "supporting_evidence": "UID0233: GT lives in the by-issues survey table whose title matches the question verbatim; subagents anchored on summary tables after the orchestrator licensed 'equivalently'. UID0130: GT comes from the dedicated single-date snapshot table; subagents verified only the time-series table and never surfaced the conflict. UID0227: subagents never enumerated the smaller section whose unqualified title matched the question best. In all three the predicted and GT values coexist in the same bulletins - pure table-identity errors, vintage irrelevant."
+    },
+    {
+      "group_id": "G20_label_match_row_selection",
+      "title": "Orchestrator selects rows/sections by verbatim label match with parsimony scoring, not compositional English parsing",
+      "fix_spec": "Add to the orchestrator interpretation rules: before deciding which line items form a requested quantity, check whether the question's wording matches (verbatim or near-verbatim, ignoring hyphenation/word order/filler words like 'holdings') a row label, column header, section heading, or printed subtotal/Total row in the located table. If it does, the question refers to that single labeled item/section - use exactly the rows grouped under that label and nothing from other sections. Score competing candidates by parsimony: prefer the candidate whose section heading + table title + column header account for the question's words with the fewest unmatched leftovers in either direction (extra qualifiers in the title that the question never mentions, or silent narrowing to a sub-column, score worse). When a table contains both a subtotal row whose label matches the question's noun phrase exactly and a grand-total row whose label adds components the question did not name, select the subtotal, and flag any answer whose chosen row label contains entity nouns absent from the question. Only fall back to a compositional reading (summing separately labeled items joined by 'and') when no single label matches; when both readings are computable, compute both and prefer the label match.",
+      "fix_target": "system_prompt",
+      "experiment": "E3_table_external",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0122",
+        "UID0147",
+        "UID0226",
+        "UID0227"
+      ],
+      "supporting_evidence": "UID0122: question phrase is a verbatim section heading; the agent parsed it as compound English and pulled a row from a different section. UID0147: agent built unpublished grand sums when printed Total rows matching the question's reference period existed. UID0226: grand-total row label contains 'and guaranteed securities' - nouns absent from the question. UID0227: the GT section is the candidate with zero unmatched title leftovers. In all four the agent had the correct values in its context."
+    },
+    {
+      "group_id": "G21_printed_values_only",
+      "title": "Every computation input must be a number literally printed in a bulletin, in the representation the question names",
+      "fix_spec": "Add to the orchestrator policy: (1) Benchmark answers are derived from figures printed verbatim in the documents. If the chosen interpretation requires manufacturing values that are printed nowhere (summing many rows because no grand total is printed, re-binning fiscal-year monthly data into calendar years or vice versa, re-deriving a figure from a different table at different precision), treat that as decisive evidence the interpretation is wrong and switch to the reading grounded in printed figures. (2) When a question references years for a series the bulletin publishes only with year-number labels on one basis (e.g., fiscal-year), map the question's years to those printed year-labeled totals regardless of the question's calendar/fiscal wording; both series in a ratio must come from the same published basis. (3) When a question says to use figures 'as reported' in a named publication AND names the unit of expression, take each input verbatim from the part of the document that prints it in that unit (typically narrative text), even if its precision is coarser than the requested rounding - a 'rounded to the nearest X' instruction is output formatting, never a license to substitute a higher-precision re-derivation from a different table. All inputs pinned by the same parallel phrasing must come from the same representation type (all narrative, or all from the same table family).",
+      "fix_target": "system_prompt",
+      "experiment": "E3_table_external",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0147",
+        "UID0204",
+        "UID0216"
+      ],
+      "supporting_evidence": "UID0147: agent's constructed grand totals appear in zero bulletins; every GT input is a printed Total row. UID0216: agent's re-binned calendar-year denominators appear in no bulletin; GT uses printed year-labeled totals. UID0204: agent rejected the printed narrative figure as 'too coarse' and substituted a table-derived value, also mixing narrative and table representations across the two parallel inputs."
+    },
+    {
+      "group_id": "G22_column_identity_document_evidence",
+      "title": "Resolve ambiguous column identity only with in-document evidence, never recalled magnitudes",
+      "fix_spec": "Add to the orchestrator verification rules: when a parsed table has mangled multi-level headers and column identity is disputed (e.g., subagents return conflicting column orderings), never resolve the conflict using numeric magnitudes recalled from memory or outside world knowledge. Resolve only with in-document evidence, in priority order: (1) companion summary tables in the same section sharing the column structure; (2) rows whose allocation is logically forced (a row that by definition belongs 100% to one holder/category pins that category's column); (3) the constraint that breakdown columns sum to the printed row total; (4) cross-checks against other tables in the same bulletin reporting the same aggregate (a column assignment implying a holder owns more than that holder's published total holdings is wrong). If in-document evidence and a recalled 'well-known' magnitude conflict, trust the document.",
+      "fix_target": "system_prompt",
+      "experiment": "E3_table_external",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0149"
+      ],
+      "supporting_evidence": "UID0149: one subagent had the correct column mapping; the orchestrator overrode it with a hallucinated external 'fact' about holder magnitudes that the same bulletin's own summary table contradicts. A definitionally-forced row (special issues held only by one holder class) pins the correct mapping unambiguously."
+    },
+    {
+      "group_id": "G23_external_archived_vintage",
+      "title": "External series: fetch archived/contemporaneous vintages, never only the live latest revision",
+      "fix_spec": "Add to web_protocol.md: live API values from statistical providers (World Bank, IMF, FRED, BLS) carry only the latest revision; national-accounts benchmark revisions materially change historical values (2-5%) over time. When a question requires an external macroeconomic series for historical periods, the web subagent must (a) fetch the live values AND an archived/real-time vintage of the same series (ALFRED vintage series, archived IMF WEO editions, contemporaneous official releases), preferring vintages contemporaneous with the period or with the source bulletins, and never instruct 'use the most recent revision available'; (b) report both vintages; (c) the orchestrator computes the answer under each and prefers the archived/contemporaneous-vintage result when they materially disagree. When the bulletin's own narrative/charts report contemporaneous values of the external statistic, those bulletin values ARE the correct vintage and take precedence over any web series.",
+      "fix_target": "web_protocol",
+      "experiment": "E3_table_external",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0223",
+        "UID0110",
+        "UID0065"
+      ],
+      "supporting_evidence": "UID0223: identical pipeline to GT; the only difference is a post-authoring benchmark revision in the live WB/IMF GDP data - GT corresponds to the pre-revision vintage no longer returned by live APIs. UID0110 and UID0065: web subagents were explicitly told to 'use the most recent revision', pulling current-vintage series whose values for the requested periods appear nowhere in the corpus, while the contemporaneous values (printed in bulletin narrative) reproduce GT."
+    },
+    {
+      "group_id": "G24_external_fx_conventions",
+      "title": "FX rate retrieval: literal-calendar-date quotes for weekends; official par rates for pegged regimes",
+      "fix_spec": "Add to web_protocol.md: (1) When a question asks for an exchange rate 'on'/'from' a specific calendar date that falls on a weekend/holiday, retrieve a quote published FOR that literal calendar date (retail FX history aggregators that cover every calendar day) rather than silently substituting the nearest prior business day from business-day-only central-bank series. (2) When the conversion period falls inside a fixed/pegged exchange-rate regime (gold standard, Bretton Woods par values) and the question asks for 'official' rates, use the official par/peg value for every month of the period - the mean of official monthly rates equals the par; do not substitute fluctuating market/spot series unless market rates are explicitly requested. (3) Whenever a retrieved rate must be rounded to coarse precision and the unrounded value lies within ~0.5-1% of a rounding boundary, retrieve the rate from at least two independent sources and prefer the literal-date / official-convention source, since a small source difference flips the rounded factor and the entire answer.",
+      "fix_target": "web_protocol",
+      "experiment": "E3_table_external",
+      "fix_class": "author_convention",
+      "target_uids": [
+        "UID0172",
+        "UID0177"
+      ],
+      "supporting_evidence": "UID0172: Treasury extraction identical to GT; the agent substituted the prior business day's central-bank rate for a weekend date, landing on the other side of a rounding boundary from the literal-date quote GT uses. UID0177: agent knew and repeatedly stated the official par rate but chose a market-rate series because the question said 'mean of monthly rates'; GT applies the par to all months."
+    },
+    {
+      "group_id": "G25_corpus_first_retrieval",
+      "title": "Never declare a metric absent from the corpus without searching; zero-corpus-search plans are forbidden",
+      "fix_spec": "Add to the orchestrator planning rules: never conclude that a metric is absent from the bulletin corpus based on prior knowledge of what Treasury publishes. Bulletins contain macroeconomic-analysis narrative sections that report contemporaneous values of statistics from other agencies (labor productivity, employment, prices, GDP growth). Plans with an empty corpus search-task list are forbidden: always dispatch at least one corpus search for the metric's keywords in the bulletins published immediately after each requested period, and fall back to external web data only after those searches confirm absence (and even then, per the web protocol, fetch the contemporaneous vintage).",
+      "fix_target": "system_prompt",
+      "experiment": "E3_table_external",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0065",
+        "UID0110"
+      ],
+      "supporting_evidence": "Both UIDs: the plan asserted 'Treasury Bulletins do not publish [metric]', set search_tasks=[] and went straight to live web data. In UID0065 the GT components are literally printed in bulletin narrative sections (the official source files); in UID0110 the bulletin narrative records the contemporaneous values that expose the revision discrepancy the agent fell into."
+    },
+    {
+      "group_id": "G26_degeneracy_check_data_pairing",
+      "title": "Cancellation of document values signals misinterpretation; recurring annual data points pair one-to-one with per-year external factors",
+      "fix_spec": "Add to the planning/semantic-verification rules: (1) If the chosen interpretation causes the document-sourced value(s) to algebraically cancel so the final answer depends only on external data (exchange rates, deflators, population), treat that as strong evidence of misinterpretation and re-derive the reading - benchmark questions are constructed so bulletin data materially affects the answer. (2) When a question compares 'year X to year Y' for a recurring bulletin data point (a survey or table published on the same calendar date each year), each year label refers to that year's edition of the data point, paired one-to-one with that year's corresponding external factor ('for the corresponding years' signals this pairing); it never means one fixed value rescaled by different years' factors.",
+      "fix_target": "system_prompt",
+      "experiment": "E3_table_external",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0183"
+      ],
+      "supporting_evidence": "UID0183: the agent's plan explicitly noted 'the USD value cancels in the ratios' and treated it as a convenience instead of a red flag; consequently it never retrieved two of the three annual survey values. GT reproduced exactly under the one-data-point-per-year pairing with the same external rates the agent already had."
+    },
+    {
+      "group_id": "G27_chart_feature_pixel_counting",
+      "title": "Chart feature counts must come from pixel-level algorithmic analysis, never free-form visual enumeration",
+      "fix_spec": "Add a chart-counting protocol: for questions counting visual features on charts (peaks, troughs, crossings, bars, intersections): (1) render the chart region at high DPI to a file; (2) in the Python REPL, load the image, isolate each plotted series by color masking, build a per-column trace, and count features algorithmically with peak detection using a minimum prominence and a minimum horizontal separation equal to one data-sampling interval of the underlying series; (3) cross-check with one independent per-segment visual count; (4) treat a claimed feature list with suspiciously regular periodicity (one feature every N units for many consecutive units) as a confabulation red flag forcing a recount; (5) on disagreement, report the pixel-analysis count, and never increase a count during verification without pointing to specific image evidence for each added feature.",
+      "fix_target": "system_prompt",
+      "experiment": "E4_era_pdf",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0030"
+      ],
+      "supporting_evidence": "UID0030: agent typed a hard-coded list of 'plausible peak years' (one every ~2 years - business-cycle priors, not image evidence) into python and its 'verification' re-tallied the hallucinated list, raising the count further. Pixel analysis of the exact crops the agent viewed yields a count consistent with GT. Residual GT subjectivity of +/-1-2 remains, so this fix improves but does not guarantee exact match."
+    },
+    {
+      "group_id": "G28_pdf_cell_verification",
+      "title": "Verify load-bearing parsed cells against the original PDF scan",
+      "fix_spec": "Add to the verification protocol: the parsed text corpus contains digit-level OCR errors. After committing to a source bulletin, verify every load-bearing numeric cell (any value that materially determines the final answer) by rendering the corresponding page of the original PDF with the available PDF tools (find page, read pages, crop region) and prefer the digits visible in the scan whenever they disagree with the parsed text. Prioritize this check when (a) a printed-total reconciliation fails, (b) cross-edition parses disagree, or (c) only a single edition contains the needed value (no cross-edition redundancy available).",
+      "fix_target": "system_prompt",
+      "experiment": "E4_era_pdf",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0193",
+        "UID0007"
+      ],
+      "supporting_evidence": "UID0193: the parsed corpus has a digit-level OCR error in a load-bearing cell; GT is recoverable only from the original PDF scan, and the agent has PDF tools it never used on the bulletins. UID0007: the official GT source file's own parse contains two OCR errors; PDF verification (or cross-edition consensus per G02) is the recovery mechanism. Together with G02 this gives both an error-detection trigger and a repair path."
+    },
+    {
+      "group_id": "G29_verification_alternative_readings",
+      "title": "Harden verification: literal plan-formula comparison and mandatory computation of enumerated alternative readings",
+      "fix_spec": "Change the dispatch/verification flow in agent code: (1) Plan compliance check (Check 0) must be performed by programmatically injecting the literal semantic_plan.formula string into the verification context and requiring a token-by-token comparison against the formula actually executed in python_repl; verification by paraphrase or recall is forbidden, and any mismatch forces a recompute with the plan formula (or reporting both results with the plan's preferred). (2) The plan schema must record, for every recognized ambiguity, the enumerated alternative readings; the verification phase must then COMPUTE each enumerated alternative (not merely re-affirm the chosen one), present the candidate answers side by side, and justify the selection by reference to dictionary rules and printed-figure grounding. A robustness check that only varies nuisance parameters of the already-chosen reading does not satisfy this requirement.",
+      "fix_target": "agent_code",
+      "experiment": "E6_architecture",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0102",
+        "UID0122",
+        "UID0147",
+        "UID0150",
+        "UID0201",
+        "UID0219"
+      ],
+      "supporting_evidence": "Recurring failure mode across 6 diagnoses: Phase 4.5 verification only confirmed compliance with the agent's own (wrong) plan rather than enumerating/computing the alternative reading that produces GT. UID0201 is the sharpest case: the plan contained the GT-matching formula, the computation silently overrode it, and Check 0 'verified' compliance by misquoting the plan. UID0102/UID0150/UID0219: the alternative reading was never computed; UID0122/UID0147: the alternative was visible in subagent reports but verification rubber-stamped the chosen one."
+    },
+    {
+      "group_id": "G30_scorer_comma_regex_bug",
+      "title": "Scorer bug report: thousands-separator regex corrupts list ground truths lacking a space after the comma",
+      "fix_spec": "Report to benchmark maintainers (no agent-side change): the number extractor must not treat a comma as a thousands separator when the digits immediately preceding it are part of a decimal fraction. Either (a) add a negative-lookbehind guard so the thousands-separator regex cannot start inside a decimal fraction, or (b) for bracketed-list answers/GTs, split on commas into elements first and parse each element before any thousands-separator normalization. Mirroring the GT's no-space list formatting agent-side is a question-specific hack that would break list questions whose GTs use ', ' separators, and must not be done.",
+      "fix_target": "scorer_report",
+      "experiment": "drop",
+      "fix_class": "general_principle",
+      "target_uids": [
+        "UID0120"
+      ],
+      "supporting_evidence": "UID0120: prediction is numerically identical to GT; executing the scorer shows GT-vs-GT scores 1.0 but GT-vs-prediction scores 0.0 at every tolerance because the comma-stripping regex mangles the GT string (which uniquely lacks a space after the comma among all bracketed-list GTs). Confirms the known scorer quirk; unfixable from the agent side."
+    }
+  ],
+  "unfixable_uids": [
+    "UID0120",
+    "UID0062",
+    "UID0175",
+    "UID0227"
+  ],
+  "vintage_hypothesis_summary": "Of the 18 diagnoses with a vintage verdict, 11 support the first-print hypothesis (UID0007, UID0018, UID0065, UID0101, UID0110, UID0124, UID0155, UID0179, UID0193, UID0223, UID0240) and 7 are labeled as contradicting it (UID0036, UID0062, UID0130, UID0140, UID0172, UID0175, UID0216). However, 4 of the 7 'contradictions' are not genuine revision-preference counterexamples: UID0036 is a pinned-source/named-table case (the question names the bulletin, which already has its own override rule), UID0130 is a table-identity error where the values are unrevised across editions, UID0172 is an external FX date convention, and UID0216 actually requires per-year contemporaneous (first-print) values - it contradicts only the 'single bulletin covering the whole span' variant. Net evidence: roughly 13 support per-period first-print vs 3 genuine contradictions (UID0062: GT takes the latest revision of each data point; UID0175: GT uses a methodologically recomputed series from editions published years later; UID0140: GT uses uniform mid-year-edition block tiling rather than per-year first prints). The refined rule that fits the most evidence: (1) if the question pins a publication/edition, use that edition's printed values verbatim (existing rule, keep); (2) otherwise use per-period first print - each period's value exactly as printed in the earliest bulletin whose tables cover that complete period, assembled across editions when no single bulletin covers the span, never adopting revisions that first appear after the period's first print (equivalently, data 'as it stood' when the span first became complete); (3) singleton cross-edition outliers are OCR artifacts, not revisions - use multi-edition consensus and printed-total reconciliation; (4) exception only for contiguous spans exceeding one table's history window: tile uniform same-month (mid-year) editions block by block; (5) for external/web series, use archived/contemporaneous vintages, never the live latest revision. The 3 genuine contradictions cannot be reconciled with this rule - flipping UID0062 and UID0175 would require a latest-revision preference that the evidence shows breaks at least 6-8 other questions - so they should be accepted as expected residual losses (~2 questions) in exchange for the ~6-8 expected gains from abandoning the current 'later issue = more authoritative revision' policy.",
+  "notes": "File-grounding (verified read-only): the current /root/src/databricks-grounded-reasoning-cup/agent_design/agent/skills/system_prompt.md contains exactly the policy lines the E1 fixes must replace - line 65-66 'use the value from the most recently published bulletin (later issue = more authoritative revision)', lines 70-72 'Prefer the most recently published bulletin... revised values are more accurate', line 32 the two-year forward revision window, line 282 'check for later revised figures', and lines 238-240 the 'relative difference -> denominator = earlier period' rule that G14 must scope to directional phrasings only. The dictionary (agent/finance_terminology_dictionary.yaml) already has variance (line 1154), standard-deviation, and liquidity_ratio (line 709) entries that should be AMENDED per G15/G07 rather than duplicated; it has no entries for Gini, expenditure transfer, computed interest charge, percent-difference-between, SAAR de-annualization, time-index encoding, or rounding cascades (all new additions). UIDs appearing in multiple groups have multiple independently fatal errors (e.g. UID0110 needs both the SAAR formula fix and the external-vintage fix; UID0193 needs both first-print policy and PDF verification; UID0007 needs OCR repair via either G02 or G28); flipping those questions requires all of their groups to land. Unfixable list rationale: UID0120 scorer bug (agent answer already numerically correct); UID0062 and UID0175 require revised-vintage values that directly conflict with the first-print policy supported by the bulk of evidence (the proposed search-completeness fixes still help them generalize but will not flip them); UID0227 has a genuinely ambiguous GT (a discriminating qualifier appears to have been dropped during question generation) - the parsimony-scoring rule in G19/G20 gives the agent a chance at it but it should not be counted as an expected gain. Coverage summary: E1_vintage groups target 11 distinct UIDs, E2_conventions 14, E3_table_external 12, E4_era_pdf 3, E6_architecture 6, with expected reliable flips concentrated in E1 (6-8 questions) and E2 (10-12 questions)."
+}

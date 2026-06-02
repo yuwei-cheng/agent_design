@@ -1,0 +1,4 @@
+Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 1 | Concurrency: 1
+[1/1] UID0100 ✓  gt='[2.806, 0.030, 8.706]'  pred='[2.806, 0.030, 8.706]'
+
+Done. 1/1 correct. Results written to output/campaign3/stage2_fix100_r1.jsonl

@@ -15,3 +15,11 @@ run_correct.py
 run_single.py
 run_wrong.py
 evaluation.py
+.claude/
+agent/tmp/
+output/research_techniques/
+output/NEXT_EXPERIMENTS.md
+*_shard[0-9]*.jsonl
+*_shard[0-9]*.log
+output/campaign3/*.log
+output/campaign3/.scrub_fixlist.json

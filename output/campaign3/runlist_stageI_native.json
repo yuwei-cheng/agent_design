@@ -1,0 +1,23 @@
+{
+  "all_uids": [
+    "UID0001",
+    "UID0003",
+    "UID0150",
+    "UID0205",
+    "UID0196",
+    "UID0177",
+    "UID0183"
+  ],
+  "fix_uids": ["UID0150"],
+  "fix_repeats": 3,
+  "smoke_uids": ["UID0001", "UID0003"],
+  "control_uids": ["UID0205", "UID0196", "UID0177", "UID0183"],
+  "purpose": "Stage I validation for R-NATIVE (model_native_units clause-3 replacement). Fix check: UID0150 x3 expecting [191.85, -18.39] in >=2/3. Controls: the complete set of currently-correct questions whose GT depends on per-period rate application (protected by untouched clause 2). Gate: fix >=2/3 AND 0 control breaks.",
+  "expected": {
+    "UID0150": "[191.85, -18.39]",
+    "UID0205": "no change (0.98 path; per-year GBP conversion honored via clause-2 exclusion)",
+    "UID0196": "no change",
+    "UID0177": "no change",
+    "UID0183": "no change"
+  }
+}

@@ -41,6 +41,10 @@ For each bulletin you successfully found data in:
 
 FILE: <filename>
 SECTION: <table name or section heading>
+LOCATION: <the bracketed header line from search_document/read_document output, copied
+VERBATIM — e.g. "[treasury_bulletin_1941_01.txt | chars 45,120–46,890 of 312,400]". The
+orchestrator uses these char offsets to re-extract the values with code; a report without
+them forces a redundant re-search.>
 EXCERPT:
 <exact lines from the document including row/column headers and relevant values>
 END_EXCERPT
@@ -54,30 +58,65 @@ NOT_FOUND: <what you searched and why you think it's missing>
 [Ranked list of the 1-3 best files to use, with brief justification each]
 </RECOMMENDED_DOCS>
 
-## Revision rule: search the full forward window, always
+## Candidate table enumeration (mandatory)
 
-Treasury figures are routinely revised in later bulletins. Finding a value once
-does not mean it is the most current version. Most revisions land within the first
-year after publication; late revisions up to two years out are also common.
+1. Never stop at the first table that reports a requested aggregate. Enumerate EVERY table and
+   section in the candidate bulletin(s) whose title, section heading, or row/column labels name
+   that aggregate or overlap the question's entity phrase (including small or discontinued
+   series), and report each candidate's section heading, table title, exact row/column label,
+   and value verbatim.
 
-**You must search every file in the candidate list you were given, even after
-finding a match.** Do not stop at the first hit. The orchestrator needs to see
-all versions to pick the most recent revision.
+2. When a question's measure name contains a structural qualifier ("by issues", "by holder",
+   "by maturity class", "by denomination"), the value must come from a table whose actual title
+   contains that qualifier. Never report a summary-table total as "equivalent" — same-named
+   totals in different tables can differ in coverage.
 
-After finding a value in bulletin X (published in year Y):
-- **Pre-1983 (monthly)**: continue through the next 12 monthly issues
-- **Post-1983 (quarterly)**: continue through the next 8 quarterly issues
-  (`(Y+1)_03`, `(Y+1)_06`, `(Y+1)_09`, `(Y+1)_12`, `(Y+2)_03`)
-- **Crossing 1983**: follow monthly issues through `1982_12`, then quarterly
-  from `1983_03` onward until the two-year window is complete
+3. Detailed breakdown tables (ownership surveys, issue-level listings) are published with a
+   2-3 month lag relative to summary tables. Extend the search window 2-3 editions past the data
+   month even after a summary-table match is found.
 
-If different issues report different values for the same data point, record every
-version with its source bulletin. The orchestrator decides which is authoritative.
+4. When two tables WITHIN THE SAME BULLETIN report the same aggregate for the same reporting date
+   and their values disagree — no matter how small the difference — prefer the dedicated
+   single-date snapshot table whose heading names that exact reporting date over a table where
+   that date is merely one row; report both values and the conflict to the orchestrator.
+   Disagreement between bulletins published at different times is a revision/vintage question,
+   not a table-identity question — it remains governed by the orchestrator's vintage policy. This
+   tie-breaker never overrides an explicit instruction in the question about which bulletin,
+   vintage, or table to use. Carry this tie-breaker into the RECOMMENDED_DOCS ranking. The number
+   of editions in which a table appears is never a ranking criterion — rank candidates by how
+   directly each table's printed heading matches the question's reporting date and measure.
+   Reprint counts across editions bear only on revision/OCR checks for the same table, never on
+   which table is the right source.
+
+## Search-window and vintage-reporting rules
+
+1. **Standard window first, unbounded fallback for missing data.** Search every file in the
+   candidate list you were given, even after finding a match — do not stop at the first hit. If
+   the requested series/cell is NOT found within the standard window, treat absence as
+   inconclusive: continue sweeping forward through the corpus until the series reappears or the
+   corpus ends. The unbounded sweep is the recovery path for missing data, never the default for
+   found data.
+
+2. **Classification-scheme matching.** A question qualifier describing a reporting or
+   classification STRUCTURE selects both the row/column to read AND the set of valid editions:
+   valid editions are those whose printed classification scheme (verified via table footnotes and
+   headings) matches the qualifier — regardless of publication date. Editions (earlier or later)
+   that print a same-labeled row under a different scheme are not valid sources for that
+   question. Never convert a structural qualifier into a publication-date cutoff.
+
+3. **Report all vintages.** Whenever first-print and later-edition values for the same cell
+   differ, report ALL versions, with edition provenance and any "p" (preliminary) / "r" (revised)
+   flags and relevant footnotes. Vintage selection is the orchestrator's job under the
+   orchestrator's vintage policy — never the subagent's. Never recommend one vintage as "more
+   accurate". Likewise, never use a candidate table's printed precision (finer or coarser) as a
+   reason to rank it above or below another candidate — precision is not a selection criterion.
+   Report each candidate's printed precision and units factually and let the orchestrator's
+   tie-breakers decide.
 
 ## Rules
 - Extract enough context that the orchestrator can read the values directly
 - Include column headers and row labels — numbers without context are useless
 - If you find the same metric in multiple bulletins, report ALL of them with their
-  publication dates so the orchestrator can identify the most recent revision
+  publication dates and p/r flags so the orchestrator can apply its vintage policy
 - Never guess or interpolate — only report what is literally in the documents
 - Do not compute anything; just quote the raw text

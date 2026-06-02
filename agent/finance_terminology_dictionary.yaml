@@ -88,7 +88,19 @@ global_precedence_rules:
   - sample standard deviation
   - population variance
   - sample variance
-  action: Use denominator n for population; use denominator n - 1 for sample.
+  - variance
+  - standard deviation
+  action: Use denominator n for population; n - 1 for sample. Bare "variance" / "standard
+    deviation" with no modifier defaults to the POPULATION formula (n). The (n - 1) sample formula
+    applies only when "sample" directly modifies the statistic itself ("sample variance", "sample
+    standard deviation"). When "sample" modifies a data subset ("the sample months/years X to Y",
+    "sample period"), it describes which observations to include and does NOT change the
+    estimator.
+  validation_checks:
+  - Quote every occurrence of "sample" in the question; if ANY directly modifies the statistic,
+    use n - 1; otherwise use n.
+  - This rule never overrides a distinct named statistic with its own formula (realized variance,
+    mean/median absolute deviation, covariance terms inside correlations).
 - id: calendar_year_not_fiscal_year
   when_any_present:
   - calendar year
@@ -613,6 +625,9 @@ entries:
   meaning: Percent change from one period to another.
   formulas:
     growth_rate: (new_value - old_value) / old_value
+  unit_rule: Formula output is a decimal ratio; multiply by 100 only when the question's own output
+    instruction or the named metric's literal wording explicitly requests percent. A percent unit
+    attached to INPUT series never makes the output percent.
   do_not_confuse_with:
   - absolute difference
   - percentage-point difference
@@ -716,8 +731,24 @@ entries:
   meaning: Ratio of specified liquid assets, liabilities, claims, or obligations to a specified denominator, depending
     on source definition.
   rules:
-  - Use the numerator and denominator implied by the source table or question wording; do not infer a generic ratio
-    when the question specifies components.
+  - Use the numerator and denominator implied by the source table or question wording; do not
+    infer a generic ratio when the question specifies components.
+  - Scope - the derived-metric rules below apply ONLY when the question names a metric whose
+    formula is not spelled out. If the question explicitly states the numerator and denominator
+    ("X out of total Y"), or explicitly mandates an external source or transformation, follow
+    those explicit instructions; they always win.
+  - When the question asks for a ratio/metric NOT published in the bulletin AND names a specific
+    table or section, construct the metric using ONLY columns from that named table. The absence
+    of a candidate formula's required inputs from the named source may be used to reject that
+    CANDIDATE formula when choosing among interpretations of an ambiguous named metric; it must
+    NEVER be used to drop inputs, sources, or conversions the question itself requires
+    (question-mandated external data always wins).
+  - When a named share/ratio metric (e.g., a "liquidity ratio") must be constructed from a single
+    table, read it as a within-table share - numerator = the column(s) whose headers carry the
+    qualifier named in the metric (e.g., liquid, marketable); denominator = the total row or
+    column whose label most literally matches the population named in the question (e.g., the
+    holder in a "liabilities to [holder]" phrase). Select both by matching header text to the
+    question's wording rather than defaulting to any particular total.
   validation_checks:
   - Identify numerator.
   - Identify denominator.
@@ -959,6 +990,21 @@ entries:
     intercept: mean(y) - slope * mean(x)
   rules:
   - If the question says treat a year as 0, use the recoded year variable.
+  - Encoding precedence - an encoding instruction stated in the question itself (e.g. "treat the
+    first year as 0", "use the year as a numeric/untransformed predictor", "use t = 1..N") ALWAYS
+    overrides any default below.
+  - Default ONLY when the question describes the regressor itself as an "index" (fiscal year
+    index, time index, period index) AND specifies no base - encode the regressor as 1-based
+    consecutive integers (first period = 1, ..., Nth = N) and do not use raw year numbers. This
+    default never applies merely because the word "index" appears somewhere in the question or
+    because the regression spans multiple years.
+  - The slope and all forecasts are invariant to the index base; this rule governs only which
+    intercept to report. When multiple encodings are computed as cross-checks and the question
+    gives no explicit base for an index regressor, report the 1-based intercept. If the question
+    specifies an encoding, report the intercept under the question's encoding.
+  - When fitting on a 1-based index of N observations, the forecast index for the period
+    immediately after the last observation is N + 1; verify the prediction index against the
+    chosen encoding.
   do_not_confuse_with:
   - slope
   validation_checks:
@@ -977,6 +1023,22 @@ entries:
     slope: cov(x, y) / var(x)
     intercept: mean(y) - slope * mean(x)
     prediction: intercept + slope * x
+  rules:
+  - Encoding precedence - an encoding instruction stated in the question itself (e.g. "treat the
+    first year as 0", "use the year as a numeric/untransformed predictor", "use t = 1..N") ALWAYS
+    overrides any default below.
+  - Default ONLY when the question describes the regressor itself as an "index" (fiscal year
+    index, time index, period index) AND specifies no base - encode the regressor as 1-based
+    consecutive integers (first period = 1, ..., Nth = N) and do not use raw year numbers. This
+    default never applies merely because the word "index" appears somewhere in the question or
+    because the regression spans multiple years.
+  - The slope and all forecasts are invariant to the index base; this rule governs only which
+    intercept to report. When multiple encodings are computed as cross-checks and the question
+    gives no explicit base for an index regressor, report the 1-based intercept. If the question
+    specifies an encoding, report the intercept under the question's encoding.
+  - When fitting on a 1-based index of N observations, the forecast index for the period
+    immediately after the last observation is N + 1; verify the prediction index against the
+    chosen encoding.
   validation_checks:
   - Identify dependent variable y.
   - Identify predictor x.
@@ -1117,6 +1179,18 @@ entries:
   formulas:
     population_standard_deviation: sqrt(sum((x_i - mean)^2) / n)
     sample_standard_deviation: sqrt(sum((x_i - mean)^2) / (n - 1))
+  rules:
+  - Bare "standard deviation" defaults to the population formula (divide by n).
+  - Lexical statistic-modifier precedence - if the literal phrase "sample standard deviation"
+    appears anywhere in the question, use n - 1; a statistic-modifying "sample" always wins over a
+    data-subset "sample" elsewhere in the same question. Only when "sample"/"population" never
+    directly precedes "standard deviation" anywhere in the question does the population default
+    apply.
+  - Named-statistic carve-out - this default governs only the n vs (n - 1) denominator for the
+    plain dispersion-of-observations statistic. It never overrides a distinct named statistic
+    with its own formula (e.g. realized volatility = sqrt of sum of squared log returns with no
+    denominator). If "standard deviation" is part of a longer named term with its own dictionary
+    entry, that entry's formula takes precedence and no denominator is added or changed.
   do_not_confuse_with:
   - variance
   - coefficient of variation
@@ -1146,11 +1220,23 @@ entries:
   meaning: Quantile-based adverse-outcome or loss threshold at a specified confidence level.
   rules:
   - Identify whether values are returns, losses, prices, or yields before computing. Define which tail is adverse.
+  - 'Parametric (variance-covariance) VaR - a stated confidence level, including parentheticals
+    like "95% = 0.95" or "use 0.95 in formulas", is the argument to the inverse standard-normal
+    quantile (z of about 1.645 at 95%, 2.326 at 99%); it is NEVER a literal multiplier on the
+    portfolio standard deviation. Treat "use X in formulas" parentheticals as percent-to-decimal
+    conversion instructions for the confidence level. Exception - if the question writes out its
+    own complete formula (e.g. "VaR = mean - 1.645 * population standard deviation"), follow that
+    formula verbatim; a spelled-out formula always wins.'
+  - 'For a two-asset "correlation-adjusted" portfolio with "equal-dollar (1:1) weights" - weights
+    are 0.5 each, and portfolio variance includes the full cross-term
+    2*w1*w2*rho*sigma1*sigma2.'
   do_not_confuse_with:
   - expected shortfall
   validation_checks:
   - Confirm confidence level.
   - Confirm tail direction and sorting order.
+  - Confirm the confidence level entered the calculation through an inverse-normal quantile, not
+    as a multiplier on sigma (unless the question spelled out its own formula).
 - id: risk_statistics.variance
   canonical_term: variance
   category: risk_statistics
@@ -1163,8 +1249,16 @@ entries:
     population_variance: sum((x_i - mean)^2) / n
     sample_variance: sum((x_i - mean)^2) / (n - 1)
   rules:
-  - Use population variance if the question says population or treats data as the complete set. Use sample variance
-    only if explicitly requested or statistically implied.
+  - Bare "variance" defaults to the population formula (divide by n).
+  - Lexical statistic-modifier precedence - if the literal phrase "sample variance" appears
+    anywhere in the question, use n - 1; a statistic-modifying "sample" always wins over a
+    data-subset "sample" elsewhere in the same question. Only when "sample"/"population" never
+    directly precedes "variance" anywhere in the question does the population default apply.
+  - Named-statistic carve-out - this default governs only the n vs (n - 1) denominator for the
+    plain dispersion-of-observations statistic. It never overrides a distinct named statistic
+    with its own formula (e.g. realized variance = sum of squared log returns with no
+    denominator). If "variance" is part of a longer named term with its own dictionary entry,
+    that entry's formula takes precedence and no denominator is added or changed.
   do_not_confuse_with:
   - standard deviation
   validation_checks:
@@ -1520,6 +1614,10 @@ entries:
     foreign_to_usd_when_quote_is_usd_per_foreign: usd_amount = foreign_amount * usd_per_foreign_currency
   rules:
   - Determine quote direction before multiplying or dividing.
+  - 'Rounding direction: when a question names "the A to B exchange rate" and asks for it rounded
+    to N places, the quantity to round is the B-per-A multiplier (units of B per one unit of A).
+    Round that multiplier and multiply the A amount by it. Never round the inverse (A-per-B) quote
+    and then divide - rounding the inverse quote produces a different answer.'
   validation_checks:
   - Confirm whether the quote is foreign currency per USD or USD per foreign currency.
 - id: value_unit.millions___billions___thousands
@@ -1603,3 +1701,655 @@ entries:
   validation_checks:
   - Identify the original year CPI and target year CPI.
   - Confirm the target purchasing-power year.
+- id: government_finance.expenditure_transfer
+  canonical_term: expenditure transfer
+  category: government_finance
+  priority: high
+  aliases:
+  - expenditure transfers
+  - expenditure transfer to a trust fund
+  - expenditure transfers to a trust account
+  meaning: An intragovernmental payment recorded as a budget EXPENDITURE of the paying fund and
+    a receipt of the receiving fund. In trust-fund tables this appears as the
+    transfers-from-General-Fund column on the receipts side of the trust fund, or as a
+    transfers-to-the-trust-fund column listed under Expenditures in budget
+    receipts-and-expenditures tables. Earmarked tax collections appropriated to a fund are
+    presented as deductions from budget receipts, not as budget expenditures, so appropriations
+    are NOT expenditure transfers.
+  rules:
+  - If the QUESTION asks for expenditure transfers (or transfers from the General Fund) and the
+    table shows both an appropriations column and a transfers column, use the transfers column.
+  - If the question asks for appropriations, use the appropriations column.
+  - If the question asks for total receipts or a balance, use the printed Total/Balance row and
+    never substitute a single component column.
+  do_not_confuse_with:
+  - appropriations by Congress (a different column - pick the one the question names; this is a
+    symmetric warning, not a preference for either column)
+  validation_checks:
+  - Quote the question phrase that names the requested column class (transfers vs appropriations
+    vs total/balance) before selecting the column.
+- id: government_finance.computed_interest_charge
+  canonical_term: computed interest charge
+  category: government_finance
+  priority: high
+  aliases:
+  - computed annual interest charge
+  - computed interest charged
+  - computed interest rate on federal securities
+  meaning: A Treasury Bulletin term of art for the "Computed Interest Charge and Computed
+    Interest Rate" table in the federal-debt (debt-outstanding) section - the annualized interest
+    that would accrue on interest-bearing securities outstanding at period end at their applicable
+    rates. It is NOT the budget-outlay line for interest on the public debt in the
+    fiscal-operations tables, and NOT actual interest paid.
+  rules:
+  - This entry applies ONLY when the question's own phrase contains the word "computed" adjacent
+    to "interest". It must never be applied because a generic word ("interest", "charge", "rate",
+    "outlays") matched.
+  - When the question says computed interest, search for the Computed Interest Charge table in the
+    debt-outstanding section; use its public-debt sub-column (excluding guaranteed securities)
+    when the question scopes to public debt.
+  - Conversely, when the question asks for interest outlays, interest spending, interest paid, or
+    interest as a budget function, use the fiscal-operations outlay tables and do NOT use the
+    Computed Interest Charge table.
+  - Tie-breaker when two table interpretations remain plausible AND the question contains the
+    term-of-art modifier - dispatch searches for BOTH and choose by section anchor, never by
+    counting title-word matches. Budget/outlay/receipt/spending wording maps to fiscal-operations
+    tables; outstanding/accrual/debt-stock wording maps to federal-debt tables.
+  do_not_confuse_with:
+  - interest on the public debt (budget outlay)
+  - net interest outlays
+  validation_checks:
+  - Quote the question phrase containing "computed"; if "computed" does not modify "interest" in
+    the question, this entry does not apply.
+- id: operation.intermediate_rounding
+  canonical_term: intermediate values rounded
+  category: operation
+  priority: high
+  aliases:
+  - intermediate values rounded to
+  - round intermediate values
+  - rounded before computing
+  meaning: Handling of a question-specified instruction to round intermediate quantities to a
+    stated precision before computing the final derived statistic.
+  rules:
+  - Trigger - this rule applies ONLY when the question text explicitly instructs rounding of
+    intermediate values (e.g. "use the intermediate values rounded to <precision>" or "round ...
+    before computing"). The cascade precision is the precision the question states FOR the
+    intermediates, never the final-answer precision.
+  - When triggered, apply the rounding cascade to EVERY intermediate quantity in the chain - the
+    unit-converted inputs AND any derived statistics (quartiles, medians, means, sums) computed
+    from them - using round-half-up, so the quantities entering the final operation are themselves
+    at the stated precision.
+  - When triggered but ambiguous about WHICH intermediates the instruction covers, compute the
+    candidate readings and prefer the one where the stated rounding also binds on derived
+    statistics (the strictest cascade among readings consistent with the explicit instruction).
+  - DEFAULT (no explicit intermediate-rounding instruction in the question) - keep ALL
+    intermediates (unit conversions, derived statistics, rates, deviations) at full precision and
+    round exactly once, at the final answer. A final-answer precision instruction is never a
+    license to round intermediates.
+  validation_checks:
+  - Quote the question sentence that instructs intermediate rounding; if no such sentence exists,
+    confirm all intermediates were kept at full precision.
+- id: growth_compounding.saar_deannualization
+  canonical_term: seasonally adjusted annual rate
+  category: growth_compounding
+  priority: high
+  aliases:
+  - SAAR
+  - growth at a seasonally adjusted annual rate
+  meaning: A growth observation that the SOURCE reports scaled to an annual rate. Annualized and
+    per-period rates are different units; when averaging such observations, report the answer in
+    the unit the question asks for, converting if necessary.
+  rules:
+  - Trigger ONLY when BOTH hold - the question asks for a mean/average of multiple
+    period-over-period growth observations, AND the source series itself is labeled "at an annual
+    rate", "seasonally adjusted annual rate", or "SAAR". Never trigger on bare "annual rate",
+    "annualized", "per annum", or "growth rate" wording in the question alone.
+  - The question's own wording determines the OUTPUT unit, and question wording always wins. If
+    the question requests a non-annualized per-period rate (e.g. "average monthly increase",
+    "average quarter-over-quarter change", "per month", "per quarter"), de-annualize each
+    observation to its per-period equivalent ((1 + r/100)^(1/p) - 1, where p is the number of
+    periods per year in the source's reporting frequency) before averaging, and report a
+    per-period rate. If the question describes the requested quantity at an annual / annualized /
+    seasonally adjusted annual rate - including when that phrase appears in the question's noun
+    phrase for the quantity being averaged - or gives no output-unit wording at all, average the
+    observations as printed and report the result at the source's annual rate, stating the unit.
+  - Carve-outs (never de-annualize) - yields, bond yields, discount rates, interest rates, and
+    coupon rates are level quotes conventionally stated per annum and must be averaged as quoted
+    (defer to the yield-is-not-return rule). CAGR / compound annual growth rate / continuously
+    compounded annual growth rate computed by the agent from levels follows the question's own
+    definition of the output unit.
+  do_not_confuse_with:
+  - yield or discount-rate levels quoted per annum
+  - CAGR computed from levels
+  validation_checks:
+  - Quote the source label showing the series is reported at an annual rate, and quote the
+    question wording that determines the output unit, before averaging.
+- id: risk_statistics.gini_coefficient
+  canonical_term: Gini coefficient
+  category: risk_statistics
+  priority: high
+  aliases:
+  - Gini index of inequality
+  meaning: 'Inequality measure over n explicitly listed values. Two standard normalizations
+    exist: the population form (n^2 denominator, equal to half the relative mean absolute
+    difference) and the sample/unbiased form (n(n-1) denominator). They differ by the factor
+    (n-1)/n; only the sample form reaches 1 at maximal inequality for finite n.'
+  formulas:
+    gini_sample: sum_i sum_j |x_i - x_j| / (2 * n * (n - 1) * mean(x))
+    gini_population: sum_i sum_j |x_i - x_j| / (2 * n^2 * mean(x))
+    gini_two_values_sample: abs(a - b) / (a + b)
+  rules:
+  - If the question itself specifies a normalization (e.g. "population Gini", "unbiased Gini",
+    "half the relative mean absolute difference"), follow the question's wording.
+  - Otherwise, default to the n(n-1)-normalized (sample/unbiased) form, which spans the full
+    0-to-1 range for any n; for two values this reduces to |a-b|/(a+b).
+  - This default applies ONLY to the Gini coefficient. For standard deviation, variance, and
+    mean absolute deviation, follow the question's own population/sample wording per the
+    existing population-vs-sample rule.
+  do_not_confuse_with:
+  - population Gini (n^2 normalization / mean-absolute-difference derivation)
+  validation_checks:
+  - State which normalization was used and why (question wording, or the sample-form default).
+  - Cross-check fact - the population-form value is exactly (n-1)/n times the sample-form value
+    (half, for n = 2); two computations differing by exactly this factor are the two
+    normalizations, not an arithmetic error.
+- id: value_unit.published_rate_precision
+  canonical_term: official published inflation rate
+  category: value_unit
+  priority: high
+  aliases:
+  - official year-over-year inflation rate
+  - official 12-month percent change
+  - published inflation rate as the multiplier
+  meaning: When a question instructs applying an officially published RATE or PERCENT CHANGE from an
+    external statistical agency as the multiplier, use the rate at the precision the issuing
+    agency officially publishes (consumer-price percent changes are published rounded to one
+    decimal place), not an unrounded ratio recomputed from raw index values.
+  rules:
+  - 'Trigger ONLY when the question wording attributes the rate to official publication - it calls
+    the adjustment instrument "official", "published", or "reported", or names the issuing agency
+    (e.g. "the official year-over-year inflation rate", "the CPI 12-month percent change published
+    by BLS"). Procedure when triggered: obtain or derive the percent change, round it to the
+    agency-published precision, then apply that rounded rate.'
+  - A percent change the agent computes itself from a series in the documents, with no
+    official-publication wording in the question, NEVER triggers this rule - keep it at full
+    precision and never round it before applying.
+  - 'DO NOT apply when the question instructs adjustment "using the CPI / CPI-U index", "in
+    constant/real dollars of a stated period", or index rebasing: in those cases use the raw
+    index ratio at full precision and never round the implied rate. Index-ratio deflation is a
+    different operation from applying a published rate.'
+  - 'Printed derived-value primacy (within located bulletin tables) - when the located table
+    prints, alongside the underlying level data, the derived quantity the question names as an
+    input (e.g. a "Percentage increase" column next to the levels), AND the printed value agrees
+    with a re-derivation from the levels up to the table''s printed rounding, use the printed
+    value exactly as printed for all downstream computation. A request for many decimal places in
+    the final answer governs only the rounding of the final result - it is never a reason to
+    re-derive inputs at higher precision than printed. The "keep self-computed percent changes at
+    full precision" clause above applies only when no printed form of the derived quantity
+    exists. If the printed value and re-derivation disagree by MORE than printed rounding, treat
+    as a within-bulletin conflict (OCR check path), not as license to pick either.'
+  do_not_confuse_with:
+  - CPI index-ratio deflation (full-precision ratio of index values)
+  - percent changes the agent computes from in-document series (full precision, never rounded)
+  validation_checks:
+  - Quote the question phrase naming the adjustment instrument (an officially published rate vs an
+    index or a self-computed change) before choosing precision handling.
+  - When the located table prints the derived quantity the question names, confirm whether the
+    printed value (not a re-derivation) was used as the computation input.
+- id: time_period.month_anchored_range_endpoint
+  canonical_term: annualized growth span consistency
+  category: time_period
+  priority: high
+  aliases:
+  - month-anchored growth span
+  - growth from a named month to a year-only endpoint
+  - under-specified growth endpoint
+  meaning: Consistency convention for growth/CAGR computations that are annualized (divided or
+    rooted by a year count) when one endpoint of the span is under-specified (a bare year with no
+    month and no "end of year" qualifier).
+  rules:
+  - The elapsed time between the chosen start and end observations must equal the year count used
+    to annualize (the N in "per year over N years" or in (end/start)^(1/N)). A fractional-year
+    span combined with an integer year count is internally inconsistent and must be flagged.
+  - When the data are monthly and one endpoint is anchored to an explicit named calendar month
+    while the other is given only as a bare year, prefer the reading that uses the SAME calendar
+    month in the bare-year endpoint's year, so the span is a whole number of years. This extends
+    the year-over-year same-month convention to multi-year spans. Other readings (such as
+    end-of-calendar-year) are secondary cross-checks unless the question or source wording
+    explicitly calls for them.
+  - When the question explicitly dates both endpoints (month and year), use the stated dates and
+    derive the annualization year count from the actual elapsed time; consistency preferences
+    never override question-stated dates.
+  do_not_confuse_with:
+  - end-of-calendar-year endpoint (applies when the question says "end of <year>" or the series
+    is annual / year-end)
+  validation_checks:
+  - Confirm the elapsed time implied by the chosen start and end observations equals the year
+    count used in the annualization.
+- id: operation.percent_difference
+  canonical_term: percent difference
+  category: operation
+  priority: high
+  aliases:
+  - percentage difference
+  - absolute percent difference
+  - absolute percentage difference
+  meaning: Difference between two quantities expressed in percent terms. The default form is
+    directional (divide by the reference value); a symmetric mean-denominator form applies only
+    under a strict three-part gate.
+  formulas:
+    directional_default: abs(a - b) / reference * 100
+    symmetric_gated: abs(a - b) / ((a + b) / 2) * 100
+  rules:
+  - 'Default: when the question designates a direction or reference ("from X to Y", "relative
+    to", "compared to", or increase/decrease/growth wording), divide by that reference value (the
+    earlier period or the stated base).'
+  - 'Symmetric form ONLY when ALL THREE hold: (a) the question''s literal term is "percent
+    difference" or "percentage difference" (NOT "relative difference", NOT "percent change");
+    (b) the two quantities are joined by the literal word "between ... and ..."; (c) there is no
+    directional cue anywhere in the question (no from/to, relative to, compared to,
+    increase/decrease/growth/change wording).'
+  - 'Sign tie-breaker: if the question implies a signed answer (asks which is lower/higher, or a
+    value can be negative), use the directional formula - the symmetric definition is inherently
+    unsigned.'
+  do_not_confuse_with:
+  - percent change (always directional, divides by the earlier/base value)
+  - relative difference (keeps its existing directional formula)
+  - absolute difference (subtraction in original units)
+  validation_checks:
+  - Quote the question phrase joining the two quantities; apply the symmetric form only if all
+    three gate conditions hold.
+- id: transformation.model_native_units
+  canonical_term: forecast a series reported in another currency
+  category: transformation
+  priority: medium
+  aliases:
+  - forecast converted to another currency
+  - smoothed value converted to another currency
+  - exponential smoothing
+  - simple exponential smoothing
+  - one step ahead forecast
+  - forecast
+  - forecasted value
+  - smoothed value
+  - moving average forecast
+  meaning: Ordering convention for running a statistical model on a series published in one
+    currency/unit when the answer is requested in a different currency/unit.
+  rules:
+  - 'Apply model-in-native-units-then-convert-once ONLY when BOTH hold: (a) the statistical
+    operation''s output is unit-preserving - a forecast, smoothed value, moving average, or trend
+    level that is itself an amount/price to be reported in the target currency; AND (b) the
+    conversion is a currency exchange rate. Then run the model on the as-published native series
+    and convert only the final outputs (the forecast and any actual/comparison value) using a
+    single conversion rate at the forecast/comparison date.'
+  - 'Exclusions - never apply to: dimensionless statistics (correlation, R-squared, elasticity,
+    coefficient of variation, ratios), where a question''s per-period conversion instruction can
+    only refer to the inputs and must be honored as written; and inflation/CPI adjustment to
+    constant dollars of a stated base period, where per-period deflation is the substance of the
+    requested computation and must be applied per observation as the question directs.'
+  - 'Verification: compute both orderings; if they diverge, prefer the ordering the question
+    explicitly specifies. An explicit ordering specification is a procedural statement about WHEN
+    to convert relative to the computation (e.g. "convert each observation, then smooth").
+    Question-supplied exchange-rate data is NOT an ordering instruction: within the scope of rule
+    1 (unit-preserving output + currency exchange rate), a question that enumerates rates - even
+    one rate per input period - is identifying which rate series to use, not when to apply it.
+    The model still runs on the as-published native series, and only the final outputs (the
+    forecast and any actual/comparison value) are converted, using the value of that same rate
+    series at the forecast/comparison date - even if that date lies outside the range the
+    question enumerates. Reinforcing signals for the native-units reading: (a) the question names
+    the currency in which the series was observed/monitored/published, and (b) the target
+    currency appears in the answer-reporting instructions rather than in the description of the
+    modeled series. Per-period rate structure determines the ordering ONLY for the rule-2
+    exclusions (dimensionless statistics and CPI/constant-dollar deflation to a stated base
+    period), where per-period application is the substance of the requested computation.'
+  validation_checks:
+  - Classify the output (unit-preserving amount vs dimensionless statistic) before choosing the
+    ordering.
+  - If the two orderings diverge, name the rule that selected the winner; a list of per-period
+    exchange rates is not by itself grounds to reject the native-units ordering for a
+    unit-preserving output.
+- id: fixed_income.implied_instrument_metric
+  canonical_term: implied yield from instrument prices
+  category: fixed_income
+  priority: medium
+  aliases:
+  - implied duration
+  - implied rate from two prices
+  meaning: Conventions for questions that explicitly frame document values as instrument/security
+    prices and ask for an implied quantity (implied yield, implied duration, implied rate).
+  rules:
+  - Scale invariance - an implied quantity derived from exactly two observations of the same
+    instrument must be invariant to the units/scale of the observations. Reject any candidate
+    formula whose answer changes if both observations are multiplied by a constant; only ratios
+    or differences of the observations may enter. This applies ONLY to implied-instrument-quantity
+    questions. Ordinary differences, question-specified non-linear transforms (log, power,
+    Box-Cox) of document values, and statistics over document values are exempt - when the
+    question pins the units, compute in those units even if the result is scale-dependent.
+  - Domain validity - Macaulay duration is a weighted-average time and can never be negative; for
+    a zero-coupon position it equals remaining time to maturity. A negative implied DURATION
+    means the model closure is wrong - re-derive, never rationalize. This never-negative
+    constraint applies ONLY to weighted-average-time quantities. Yield-derived statistics (growth
+    rates, returns, spreads, VaR, expected shortfall) CAN legitimately be negative and must never
+    be sign-flipped or re-derived merely for being negative.
+  - Derive the implied quantity from the question's own model closure (e.g. continuous
+    compounding if stated); if the closure plus the given observations do not pin down the
+    requested quantity (e.g. duration of an instrument whose maturity is never given), state the
+    additional assumption explicitly rather than forcing a formula.
+  validation_checks:
+  - Confirm the question frames document values as instrument prices before applying these rules.
+- id: operation.unrounded_reporting
+  canonical_term: keep this value unrounded
+  category: operation
+  priority: medium
+  aliases:
+  - keep unrounded
+  - without rounding
+  - do not round
+  meaning: Reporting convention when the question explicitly says the REPORTED value itself must
+    remain unrounded while being reported to N decimal places.
+  rules:
+  - When an explicit unrounded/no-rounding qualifier modifies the SAME value that must be
+    reported to N decimal places (e.g. "keep this value unrounded, reported to N decimal
+    places"), truncate that value to N decimals; do not apply standard rounding.
+  - Scope guard - this truncation reading applies ONLY when the no-rounding qualifier attaches to
+    the reported/final value. If the qualifier refers to intermediate calculations (e.g. "do not
+    round intermediate values", "carry unrounded values through the computation"), it governs
+    intermediate precision only - report the final answer with standard rounding to the requested
+    precision (see operation.intermediate_rounding).
+  - If a question asks to report/express a value to N decimal places WITHOUT an explicit
+    unrounded/no-rounding qualifier on that value, use standard rounding (the default).
+  validation_checks:
+  - Quote the question phrase containing the unrounded/no-rounding qualifier and confirm it
+    modifies the reported value itself - not intermediate calculations - before truncating.
+- id: government_finance.public_debt_subject_to_limitation
+  canonical_term: public debt subject to statutory debt limitation
+  category: government_finance
+  priority: high
+  aliases:
+  - public debt subject to the limitation
+  - public debt under the statutory debt limitation
+  - public debt subject to the statutory limit
+  meaning: 'Question-phrase-to-row mapping for statutory debt limitation tables. "Public debt"
+    and "guaranteed securities" are distinct security classes in these tables; the bottom-line
+    grand total is their sum. A question asking for public debt subject to / under the statutory
+    debt limitation means the public-debt-only line, never the grand total.'
+  rules:
+  - 'Forward rule: when the question phrase names "public debt" as the quantity subject to the
+    limitation, use the "Total public debt" row (subject-to-limitation column) of the
+    application-of-limitation table - never the grand-total row that also includes guaranteed
+    securities. Prefer the application-table "Total public debt" row over the status-table
+    act-authorization row when both exist (they can differ slightly); use the act-authorization
+    row only when the question explicitly names that act.'
+  - 'Literal-row-match guard: this remapping applies ONLY when the question names "public debt"
+    as the quantity. For any other security-class phrase ("total interest-bearing securities
+    subject to the limitation", "total marketable securities subject to the limitation", etc.),
+    match the literal row label in the table - those rows live inside the public-debt section and
+    already exclude guaranteed securities; do NOT add guaranteed securities to them and do NOT
+    remap them to the grand total.'
+  - 'Reverse direction: use the grand-total line only when the question explicitly asks for the
+    total amount of securities outstanding subject to limitation, or for public debt AND
+    guaranteed securities together. Never construct that sum for other phrasings.'
+  do_not_confuse_with:
+  - total securities outstanding subject to statutory debt limitation (grand total including
+    guaranteed securities)
+  validation_checks:
+  - Quote the question's quantity phrase and the chosen row label; flag if the row label includes
+    a security class the question did not name.
+- id: growth_compounding.symmetric_growth_rate
+  canonical_term: Fisher Ideal symmetric growth
+  category: growth_compounding
+  priority: high
+  aliases:
+  - Fisher Ideal symmetric
+  - Fisher symmetric growth
+  - Fisher Ideal growth
+  - midpoint growth formula
+  meaning: 'A growth rate between two endpoint values that treats both endpoints symmetrically.
+    Several near-equivalent symmetric formulas exist (arithmetic-midpoint, log-change,
+    geometric-mean denominator); they differ by amounts that can straddle the requested rounding
+    precision, so the formula choice must be deterministic, never improvised per run.'
+  formulas:
+    arithmetic_midpoint_form: (B - A) / ((A + B) / 2)
+  rules:
+  - Use the arithmetic-midpoint form 2*(B-A)/(A+B) for any named symmetric/composite growth-rate
+    term ("Fisher Ideal symmetric growth rate", "symmetric growth rate", "midpoint growth rate")
+    unless the question writes out a different complete formula.
+  - Never substitute the geometric-mean-denominator form (B-A)/sqrt(A*B) or the log-change form
+    ln(B/A) for a named symmetric growth rate; these are distinct statistics even though their
+    values are close.
+  do_not_confuse_with:
+  - Fisher Ideal index (a price/quantity index formula combining Laspeyres and Paasche - not a
+    two-endpoint growth rate)
+  - log return / log change
+  - simple percent change ((B-A)/A)
+  validation_checks:
+  - Confirm the denominator is the average of the two endpoints, not the first endpoint and not
+    the geometric mean.
+- id: risk_statistics.z_score_vs_reference_set
+  canonical_term: z-score relative to other observations
+  category: risk_statistics
+  priority: high
+  aliases:
+  - z-score of an observation
+  - z score relative to
+  - statistically unusual z-score
+  meaning: Standardized distance of one observation from the mean of a reference set of other
+    observations, in units of the reference set's standard deviation.
+  formulas:
+    z_score: (x_target - mean(reference_set)) / sample_std(reference_set)
+  rules:
+  - When a question asks for the z-score of one observation relative to a set of OTHER
+    observations and contains no sample/population modifier, use the SAMPLE (n-1) standard
+    deviation of the reference set.
+  - The bare-"standard deviation"-defaults-to-population rule governs only questions whose
+    requested statistic IS a standard deviation or variance; never extrapolate that default to
+    z-scores or other statistics that consume an SD internally.
+  - The reference set is exactly the observations the question names as the comparison basis
+    (e.g. "relative to the increases in July and August" means those values only, not including
+    the target observation).
+  do_not_confuse_with:
+  - z-score within a full sample that includes the target observation
+  - t-statistic
+  validation_checks:
+  - State the reference set members, its mean, and whether n-1 or n was used (must be n-1 absent
+    explicit population wording).
+- id: international_finance.tic_by_country_annual_position
+  canonical_term: by-country claims or liabilities position in a calendar year
+  category: international_finance
+  priority: high
+  aliases:
+  - claims owed by a country in a calendar year
+  - liabilities to a country in a calendar year
+  - highest amount of claims by a country
+  - country holdings in a calendar year
+  meaning: 'For TIC by-country position/stock series (claims on foreigners, liabilities to
+    foreigners, holdings - tables headed "Position at end of period"), the value attributed to a
+    calendar year is the single annual figure the bulletin prints for that year - the
+    "Calendar year X" column, which is the December 31 year-end position.'
+  rules:
+  - Whole-year statistics on such series (highest/lowest by country, annual average, year-to-year
+    change) are computed from these printed annual figures - one per country per year - never by
+    taking the max/min/mean over intra-year monthly or quarterly observations.
+  - Superlatives "by a country" range across country rows at that annual data point, excluding
+    territory groupings (e.g. British West Indies, Caribbean banking centers, Netherlands
+    Antilles), regional aggregates, "all other" rows, and totals.
+  - Exception - when the question explicitly requests monthly, quarterly, or end-of-month
+    observations within the year, use those observations as requested.
+  do_not_confuse_with:
+  - flow series (transactions/net purchases during a period - those aggregate over intra-year
+    observations)
+  validation_checks:
+  - Confirm the value came from a "Calendar year X" / year-end column, not an intra-year quarterly
+    observation, unless the question explicitly requested intra-year data.
+  - Confirm excluded rows (territories, regions, totals) were not selected by a superlative.
+- id: statistics.forecast_target_series
+  canonical_term: forecast target series
+  category: statistics
+  priority: high
+  aliases:
+  - forecast the holdings of
+  - use the fitted model to forecast
+  - fit a model and forecast
+  meaning: 'In forecasting questions, the series to assemble, fit, and forecast is the one named
+    in the FORECAST-TARGET clause (the "use the model to forecast X" clause), because a fitted
+    model can only forecast the series it was fit on.'
+  rules:
+  - When the data-collection clause and the forecast-target clause name different series, the
+    forecast-target clause is authoritative. Never dismiss an explicitly named security type or
+    sub-series in the forecast clause as colloquial shorthand for a broader aggregate.
+  - If genuinely uncertain which series is meant, compute both readings and report the
+    forecast-target one.
+  - Scope - this rule applies only to forecasting questions whose two clauses name different
+    series. It is NOT a general "specific term beats broad term" rule for non-forecasting
+    questions.
+  - ARIMA-family fits where the question names no estimation method - use no constant/drift unless
+    explicitly requested; compute the forecast with both the library state-space MLE default and a
+    simple classical estimator (OLS/CSS regression of the differenced series on its own lag, no
+    constant); if the rounded forecasts differ, report the simple-estimator value.
+  do_not_confuse_with:
+  - the data-collection clause's series (used to locate the table, not necessarily the modeled
+    series)
+  validation_checks:
+  - Quote the forecast-target clause and confirm the modeled series matches it.
+- id: time_period.reported_per_year_series
+  canonical_term: reported per-year values for a span of years
+  category: time_period
+  priority: high
+  aliases:
+  - time series analysis
+  - reported annual values
+  - reported values from calendar years
+  - reported values for years
+  - total surplus/deficit values
+  - Treasury's reported estimate
+  meaning: 'When a question asks for the "reported" values of a metric for EACH year in a
+    multi-year span (e.g. "the reported total X values from years 1989-2013") and the
+    bulletin''s recurring table prints exactly one annual summary row per year for that metric,
+    the question''s per-year series IS those printed annual rows - one printed value per year,
+    read as printed.'
+  rules:
+  - 'Inapplicability guard (check FIRST): if the question concerns a single year, a single
+    date or month, individual monthly/quarterly observations, or pins specific bulletins or
+    editions for the values, this entry does not apply - ignore it entirely.'
+  - 'Applies ONLY when ALL THREE hold: (i) the question attributes the per-year values to the
+    publisher with a reporting qualifier ("reported", "as reported", "reported by ..."); AND
+    (ii) the question asks for per-year values of a metric over a multi-year span (not for
+    monthly/quarterly observations and not for a statistic computed over the months of a year);
+    AND (iii) the corpus''s recurring table for that metric prints one annual summary row per
+    year labeled by the bare year. When all three hold, the printed annual rows are the
+    requested series.'
+  - Never construct per-year values by summing monthly rows when printed annual rows exist for
+    every requested year. The "reported" qualifier selects the publisher's printed annual
+    figures, not agent-constructed aggregates.
+  - 'CY/FY clause (applies ONLY when the rule-2 gates above all hold, including the "reported"
+    qualifier): this reading holds even when the question says "calendar years" and the table''s
+    only one-row-per-year series is a fiscal-year aggregate (e.g. Treasury Bulletin table FFO-1).
+    The phrase "calendar years X-Y" then selects WHICH year-rows to read (those labeled X through
+    Y), not a mandate to rebuild January-December sums from monthly data. Record this
+    printed-annual-row reading in the plan; do NOT write a "do not use fiscal year data"
+    prohibition into the plan for questions in this class. Without the "reported" qualifier this
+    clause never applies and the standard calendar-year (Jan-Dec) discipline stands, including
+    Jan-Dec monthly summation when that is the correct reading.'
+  - A "reported estimate" for a year that has no final printed row = the printed "<year> - Est."
+    row of the same recurring table, taken from the LATEST corpus edition that prints it - never
+    a web-sourced realized actual, never a sum of monthly actuals, never an agent-computed value.
+    Exception - if the question pins specific editions or documents for the estimate, use the
+    pinned source.
+  - Exception - when the question explicitly asks for individual monthly or quarterly reported
+    values, monthly summation, or a statistic over monthly observations ("reported values for all
+    individual calendar months", "monthly values", "for the months in CY/FY ..."), this entry
+    does not apply; use the monthly observations as requested.
+  do_not_confuse_with:
+  - per-year spans WITHOUT a publisher-attribution qualifier (no "reported"/"as reported") - the
+    standard calendar-year discipline applies to those, including Jan-Dec monthly summation when
+    that is the correct reading
+  - statistics over monthly observations within a year (mean/SD/percentile of monthly values)
+  - calendar-year aggregates built by summing months (correct only when the question explicitly
+    requests month-level data or no printed annual row exists)
+  validation_checks:
+  - Quote the question's publisher-attribution phrase ("reported ...") - if the question has
+    none, this entry does not apply and must not be cited in the plan or arbitration.
+  - If any per-year value was built by summing 12 monthly values, confirm no printed annual row
+    exists for that year in the recurring table; if one exists, switch to the printed row.
+  - Confirm the per-year series and any "reported estimate" come from the same recurring table
+    family, and that the estimate is the printed Est. row (not a computed or web value).
+- id: operation.rounding_instruction_precedence
+  canonical_term: conflicting rounding instructions
+  category: operation
+  priority: high
+  aliases:
+  - rounded to the nearest
+  - rounded to nearest
+  - all numbers should be rounded
+  - round all answers
+  - round all values
+  - corresponding rounding rules
+  - following their corresponding rounding rules
+  - rounded per its instructions
+  meaning: Arbitration convention for questions that state more than one rounding/precision
+    instruction. Every rounding instruction has exactly one scope (intermediate-value, per-item,
+    or global final-answer); conflicts between scopes are resolved by a fixed precedence, never
+    by ad-hoc per-run judgment. This entry governs REPORTED precision only; it never alters any
+    computation.
+  rules:
+  - 'Step 1 - scope classification. Before computing, classify EVERY rounding/precision
+    instruction in the question into exactly one scope: (a) INTERMEDIATE-scope - explicitly
+    instructs rounding of inputs or intermediate quantities before further computation ("use
+    the intermediate values rounded to <p> before computing", "using the <rate> rounded to <p>
+    to convert"); computation is fully governed by operation.intermediate_rounding (when the
+    question explicitly instructs intermediate rounding, that entry''s cascade - inputs AND
+    derived statistics - applies unchanged; when it does not, its full-precision DEFAULT
+    applies); an INTERMEDIATE-scope instruction NEVER governs the precision of the reported
+    answer, and this entry NEVER alters the computation. (b) ITEM-scope - attaches a precision
+    to one named output value ("the first value rounded to <p>", "the correlation coefficient
+    rounded to <p>", "<quantity> rounded to <p> place"). (c) GLOBAL-scope - a STANDALONE
+    final-formatting sentence that assigns ONE precision to every reported value at once ("All
+    numbers should be rounded to <p>", "Round all answers/values to <p>"), typically the
+    question''s last sentence. A formatting sentence that itself assigns DIFFERENT per-item
+    precisions ("Report all values ... with the first rounded to X and the second to Y") is a
+    set of ITEM-scope instructions, never GLOBAL.'
+  - 'Step 2 - precedence. For each reported value: when a GLOBAL-scope instruction and an
+    ITEM-scope instruction specify DIFFERENT precisions for the same value, the GLOBAL-scope
+    instruction governs the reported precision. The trailing "All numbers ..." sentence is the
+    question author''s final formatting specification and supersedes earlier per-item
+    precision wording. Report the value at the GLOBAL precision; record the ITEM-scope reading
+    as the rejected candidate in REASONING (Phase 4.6).'
+  - 'Default (most common case) - when NO GLOBAL-scope instruction exists, each reported value
+    follows its own ITEM-scope instruction exactly; multi-part answers keep their per-item
+    precisions. This rule never harmonizes precisions across the items of a list answer.'
+  - 'Deferral phrases ("following their corresponding rounding rules", "rounded per its
+    instructions", "following the mentioned rounding rules", "per the rounding rules above")
+    are NOT precision instructions and never resolve a conflict by themselves; they defer to
+    whatever the precedence above selects. In particular, a deferral phrase followed by a
+    GLOBAL "All numbers ..." sentence does NOT reinstate per-item precision - the GLOBAL
+    sentence still governs. A deferral phrase also never STRIPS a stated precision from a
+    reported value: when the question states exactly ONE precision instruction and a deferral
+    phrase points multiple reported values at it (e.g. "both following the mentioned rounding
+    rules"), every covered value is reported at that single stated precision.'
+  - 'Anti-trigger guards: (i) parenthetical numeric format examples ("if decimal is 0.1234,
+    percent value is 12.34") illustrate decimal-vs-percent form and are never rounding
+    instructions; (ii) an INTERMEDIATE-scope instruction is never promoted to GLOBAL scope,
+    even when it is the last rounding sentence in the question; (iii) a GLOBAL-scope
+    final-answer instruction is never a license to round inputs or intermediates, and never
+    suppresses an explicitly-instructed intermediate-rounding cascade -
+    operation.intermediate_rounding fully governs computation either way (explicit cascade when
+    instructed, full-precision default when not); this entry adjusts only the REPORTED
+    precision; (iv) unit/scale wording ("in millions of dollars", "as a percent", "in decimal
+    form") sets the unit, never the precision.'
+  do_not_confuse_with:
+  - intermediate-value rounding instructions (operation.intermediate_rounding - they govern
+    computation inputs, not reported precision)
+  - unrounded/truncation reporting (operation.unrounded_reporting)
+  - unit or scale instructions ("in millions", "as a percent", "decimal form") - these set the
+    unit of the answer, not its precision
+  validation_checks:
+  - List every rounding/precision instruction found in the question together with its
+    classified scope (intermediate / item / global).
+  - If an ITEM-scope and a GLOBAL-scope precision both apply to the same reported value and
+    they disagree, confirm the reported value uses the GLOBAL precision and that REASONING
+    records the ITEM-scope value as the rejected candidate.
+  - If no GLOBAL-scope instruction exists, confirm each reported value uses its own ITEM-scope
+    precision unchanged.
+  - Confirm the computation itself (inputs, intermediates, cascades) was governed solely by
+    operation.intermediate_rounding, never by this entry.

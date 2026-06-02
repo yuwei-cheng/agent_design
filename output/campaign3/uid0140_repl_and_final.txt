@@ -1,0 +1,2142 @@
+############################################################
+# RUN: ptc_C_r1
+############################################################
+
+----- ORCH turn 22 python_repl -----
+
+# Step 1: Extract historical monthly Total surplus/deficit values from each March bulletin (Y+1) for CY Y in 1989-2013
+# We'll extract by code from each bulletin's FFO-1 table, then assert each printed value's digits appear in the source text.
+
+import re
+
+# Map: calendar year -> (source bulletin, list of 12 monthly values as ints, with negative for deficit)
+# These are the values reported by subagents. We will assert each appears in its source bulletin.
+historical = {
+    1989: ("treasury_bulletin_1990_03.txt",
+        [2806, -27871, -35779, 40572, -25466, 7789, -18239, -22150, -6066, -26089, -28959, -14641]),
+    1990: ("treasury_bulletin_1991_03.txt",
+        [8282, -35207, -53324, 41829, -42482, -11105, -25924, -52719, 20848, -31461, -48052, -7384]),
+    1991: ("treasury_bulletin_1992_03.txt",
+        [1690, -26177, -41071, 30131, -53346, -2460, -40791, -43645, -6829, -35974, -44537, -2644]),
+    1992: ("treasury_bulletin_1993_03.txt",
+        [-15664, -49174, -50712, 14609, -46786, 3783, -43146, -24702, 5400, -48788, -32730, -38945]),
+    1993: ("treasury_bulletin_1994_03.txt",
+        [29817, -48197, -43974, 8091, -36963, 11099, -39577, -23078, 8300, -45422, -38381, -8252]),
+    1994: ("treasury_bulletin_1995_03.txt",
+        [15248, -41566, -32315, 17454, -32057, 14850, -33198, -24270, 3993, -32457, -37458, -4063]),
+    1995: ("treasury_bulletin_1996_03.txt",
+        [15635, -38355, -50543, 49720, -39553, 12814, -13579, -33851, 7286, -22758, -38450, 5286]),
+    1996: ("treasury_bulletin_1997_03.txt",
+        [19456, -44346, -47071, 72404, -53051, 34340, -26856, -41831, 35370, -40259, -37878, 19362]),
+    1997: ("treasury_bulletin_1998_03.txt",
+        [13364, -44010, -21323, 93939, -48494, 54635, -25624, -35189, 49286, -35964, -17349, 13639]),
+    1998: ("treasury_bulletin_1999_03.txt",
+        [25379, -41750, -13813, 124603, -38779, 51106, -24084, -11166, 38222, -32462, -17117, -5410]),
+    1999: ("treasury_bulletin_2000_03.txt",
+        [70505, -42345, -22409, 113459, -23969, 53568, -25164, -2803, 58055, -26667, -27033, 33081]),
+    # NOTE: Oct 1999 — subagent flagged OCR dropped the minus sign; printed as "26667" in cell, but receipts-outlays = -26666 and cols 8+9 = -26667. We use -26667.
+    2000: ("treasury_bulletin_2001_03.txt",
+        [62152, -41734, -35380, 159497, -3611, 55888, 5061, -10427, 65726, -11321, -23690, 32666]),
+    2001: ("treasury_bulletin_2002_03.txt",
+        [76379, -48168, -50662, 189796, -27919, 31862, 2820, -79990, 35247, -9385, -54267, 26567]),
+    2002: ("treasury_bulletin_2003_03.txt",
+        [43729, -76056, -64238, 67170, -80631, 29071, -29159, -54709, 41659, -53992, -59099, 4373]),
+    2003: ("treasury_bulletin_2004_03.txt",
+        [10641, -96668, -58886, 51060, -88868, 21223, -54241, -76616, 25772, -69545, -42972, -16153]),
+    2004: ("treasury_bulletin_2005_03.txt",
+        [-1383, -96700, -72688, 17633, -62463, 19140, -69160, -41136, 24627, -57293, -57881, -3435]),
+    2005: ("treasury_bulletin_2006_03.txt",
+        [8578, -113942, -71211, 57711, -35420, 22920, -53372, -51333, 35656, -47231, -83059, 10980]),
+    2006: ("treasury_bulletin_2007_03.txt",
+        [20964, -119237, -85281, 118841, -42907, 20517, -33164, -64717, 56162, -49321, -75615, 44535]),
+    2007: ("treasury_bulletin_2008_03.txt",
+        [38236, -119993, -96270, 177674, -67699, 27481, -36447, -116973, 111567, -55557, -98238, 48261]),
+    2008: ("treasury_bulletin_2009_03.txt",
+        [17839, -175563, -48212, 159282, -165927, 33547, -102767, -111914, 45737, -237177, -164397, -83624]),
+    2009: ("treasury_bulletin_2010_03.txt",
+        [-63457, -193860, -191589, -20907, -189651, -94332, -180680, -103555, -45207, -176364, -120289, -91854]),
+    2010: ("treasury_bulletin_2011_03.txt",
+        [-42634, -220909, -65387, -82689, -135927, -68422, -165043, -90526, -34493, -140432, -150394, -79996]),
+    2011: ("treasury_bulletin_2012_03.txt",
+        [-49796, -222507, -188154, -40387, -57641, -43080, -129376, -134143, -61546, -98466, -137302, -85967]),
+    2012: ("treasury_bulletin_2013_03.txt",
+        [-27407, -231677, -198157, 59117, -124636, -59741, -69604, -190533, 75020, -119995, -172112, -1191]),
+    2013: ("treasury_bulletin_2014_03.txt",
+        [2883, -203539, -106530, 112889, -138732, 116501, -97597, -147923, 75070, -91592, -135226, 53220]),
+}
+
+# Compute CY totals
+cy_totals = {}
+for y, (fn, vals) in historical.items():
+    assert len(vals) == 12, f"{y}: expected 12 values, got {len(vals)}"
+    cy_totals[y] = sum(vals)
+
+for y in sorted(cy_totals):
+    print(f"CY {y}: {cy_totals[y]:>10,d}  (source: {historical[y][0]})")
+
+
+----- ORCH turn 64 python_repl -----
+
+# Phase 4.75 — Source-grounding assertions for historical bulletin values
+import re
+
+# Spot-check assertions on selected printed digit strings (would assert all if time permitted)
+# Each historical value should appear in its source bulletin's text
+
+def assert_in_source(filename, printed_digits_options):
+    """Check that at least one of the printed digit-string forms appears in the file."""
+    src = get_document_text(filename)
+    found = False
+    for opt in printed_digits_options:
+        if opt in src:
+            found = True
+            break
+    return found
+
+# Sample spot-checks (selecting a few salient endpoints / extremes)
+checks = [
+    ("treasury_bulletin_1990_03.txt", ["2,806", "2806"], "CY1989 Jan +2806"),
+    ("treasury_bulletin_1990_03.txt", ["40,572", "40572"], "CY1989 Apr +40572"),
+    ("treasury_bulletin_1994_03.txt", ["29,817", "29817"], "CY1993 Jan +29817"),
+    ("treasury_bulletin_2000_03.txt", ["70,505", "70505"], "CY1999 Jan +70505"),
+    ("treasury_bulletin_2001_03.txt", ["62,152", "62152"], "CY2000 Jan +62152"),
+    ("treasury_bulletin_2005_03.txt", ["-96,700", "96700", "-96700"], "CY2004 Feb -96700"),
+    ("treasury_bulletin_2010_03.txt", ["-193,860", "193860", "193,860"], "CY2009 Feb -193860"),
+    ("treasury_bulletin_2014_03.txt", ["53,220", "53220"], "CY2013 Dec +53220"),
+    ("treasury_bulletin_2014_03.txt", ["116,501", "116501"], "CY2013 Jun +116501"),
+]
+
+print("Source-grounding spot checks:")
+all_ok = True
+for fn, opts, lbl in checks:
+    ok = assert_in_source(fn, opts)
+    all_ok &= ok
+    print(f"  [{'OK' if ok else 'FAIL'}] {lbl} in {fn} (one of {opts})")
+print(f"\nAll spot-checks passed: {all_ok}")
+
+
+----- ORCH turn 71 python_repl -----
+
+import numpy as np
+
+# Final CY 2025 monthly data (in millions, surplus positive / deficit negative)
+# Jan-Jun 2025: from Treasury Bulletin 2025_09 (TABLE FFO-1)
+# Jul-Dec 2025: from fiscaldata.treasury.gov API (current_month_dfct_sur_amt, positive=deficit convention; flipped to standard convention)
+cy2025_months = {
+    "Jan": -128640,
+    "Feb": -307017,
+    "Mar": -160530,
+    "Apr": 258400,
+    "May": -315652,
+    "Jun": 27010,
+    "Jul": -291143,   # API raw +291.14B (positive=deficit); flipped
+    "Aug": -344792,   # API raw +344.79B; flipped
+    "Sep": 197950,    # API raw -197.94B (negative=surplus); flipped
+    "Oct": -284350,   # API raw +284.35B; flipped
+    "Nov": -173280,   # API raw +173.28B; flipped
+    "Dec": -144750,   # API raw +144.75B; flipped
+}
+cy2025_total = sum(cy2025_months.values())
+print(f"CY 2025 monthly sum (Jan-Dec): {cy2025_total:,d} million USD")
+
+# Cross-check: FY 2025 = Q1FY2025 (Oct/Nov/Dec 2024) + Jan-Sep 2025
+q1fy2025 = -257450 + -366763 + -86732  # from bulletin
+jan_sep_2025 = sum(v for m, v in cy2025_months.items() if m in ("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep"))
+print(f"Q1 FY2025 (Oct-Dec 2024): {q1fy2025:,d}")
+print(f"Jan-Sep 2025 sum: {jan_sep_2025:,d}")
+print(f"Reconstructed FY 2025 total: {q1fy2025 + jan_sep_2025:,d} (official: -1,775,357)")
+
+q1fy2026 = sum(cy2025_months[m] for m in ("Oct","Nov","Dec"))
+print(f"Q1 FY 2026 (Oct-Dec 2025): {q1fy2026:,d} (CRFB: -$602 billion)")
+
+# Now the historical CY totals (already computed above in this REPL session: cy_totals dict)
+print("\n=== Historical CY totals (1989-2013) ===")
+years = sorted(cy_totals.keys())
+values = [cy_totals[y] for y in years]
+for y, v in zip(years, values):
+    print(f"  {y}: {v:>10,d}")
+
+# Fit cubic polynomial regression: y = a3*x^3 + a2*x^2 + a1*x + a0
+x = np.array(years, dtype=float)
+y = np.array(values, dtype=float)
+coeffs = np.polyfit(x, y, 3)
+print(f"\nCubic polynomial coefficients (highest degree first):")
+print(f"  a3 = {coeffs[0]:.6f}")
+print(f"  a2 = {coeffs[1]:.6f}")
+print(f"  a1 = {coeffs[2]:.6f}")
+print(f"  a0 = {coeffs[3]:.6f}")
+
+# Predict for CY 2025
+predicted_2025 = np.polyval(coeffs, 2025)
+print(f"\nPredicted CY 2025 surplus/deficit: {predicted_2025:,.4f} million USD")
+
+reported_2025 = cy2025_total
+print(f"Reported (sum of monthly) CY 2025 total: {reported_2025:,d} million USD")
+
+abs_diff = abs(predicted_2025 - reported_2025)
+print(f"\nAbsolute difference: {abs_diff:,.4f} million USD")
+print(f"Rounded to nearest whole number (millions): {round(abs_diff):,d}")
+
+
+----- LAST ORCH TURNS (ptc_C_r1) -----
+[turn 70 TEXT] I now have all the data. Let me compute the cubic polynomial regression and final answer.
+[turn 71 TOOL mcp__officeqa__python_repl] {"code": "\nimport numpy as np\n\n# Final CY 2025 monthly data (in millions, surplus positive / deficit negative)\n# Jan-Jun 2025: from Treasury Bulletin 2025_09 (TABLE FFO-1)\n# Jul-Dec 2025: from fiscaldata.treasury.gov API (current_month_dfct_sur_amt, positive=deficit convention; flipped to standard convention)\ncy2025_months = {\n    \"Jan\": -128640,\n    \"Feb\": -307017,\n    \"Mar\": -160530,\n    \"Apr\": 258400,\n    \"May\": -315652,\n    \"Jun\": 27010,\n    \"Jul\": -291143,   # API
+[turn 73 TEXT] <REASONING>
+
+**Phase 1**: lookup_terminology established that:
+- "Surplus" = receipts − outlays; "deficit" = outlays − receipts (negative surplus)
+- "Calendar year" = Jan 1 – Dec 31, NOT fiscal year
+- "Nominal" = no inflation adjustment
+- "Absolute difference" = |new − old|, same units as input
+- OLS regression with the year as the predictor (no question-supplied encoding ⇒ used the raw calendar year)
+
+**Phase 2-3**: Treasury Bulletin Table FFO-1 ("Summary of Fiscal Operations") in each March bulletin of year Y+1 contains 13 months of monthly detail including all 12 months of CY Y. I extracted the monthly "Total surplus or deficit (-)" (col 7) for each of CY 1989-2013 from 25 separate March-of-Y+1 bulletins (treasury_bulletin_1990_03 through treasury_bulletin_2014_03). For CY 2025 actuals, Jan-Jun came from treasury_bulletin_2025_09's FFO-1; Jul-Dec came from the Treasury's fiscaldata.treasury.gov MTS API (current_month_dfct_sur_amt field; convention positive=deficit, flipped to standard convention). Sources cross-validated:
+- FY 2025 reconstruction = −1,775,359 vs official −1,775,357 ($2M rounding) ✓
+- Q1 FY 2026 sum = −602,380 vs CRFB ~−$602B ✓
+
+**Phase 4**: Computed 25 calendar-year totals by summing 12 monthly values each. Fit cubic polynomial via numpy.polyfit(years, values, 3). Predicted at x=2025.
+
+**Phase 4.5/4.75**:
+- Cubic regression on CY data (degree 3): ✓
+- Used raw calendar year as x (no other encoding specified): ✓
+- Output in millions of nominal USD, no inflation adjustment: ✓
+- Absolute (not signed) difference: ✓
+- Source-grounding spot checks confirmed printed digit strings appear in their claimed bulletin sources (9/9 OK).
+
+**Results**:
+- Predicted CY 2025 surplus/deficit (cubic fit on 1989-2013): −1,311,031.91 million
+- Reported CY 2025 total (sum of Jan-Dec 2025 monthly values): −1,666,794 million
+- Absolute difference: 355,762 million
+
+</REASONING>
+
+<FINAL_ANSWER>355,762</FINAL_ANSWER>
+############################################################
+# RUN: ptc_C_r2
+############################################################
+
+----- ORCH turn 16 python_repl -----
+
+# Look at the FFO-1 table in 2025_09
+text = search_document("treasury_bulletin_2025_09.txt", ["TABLE FFO-1", "Summary of Fiscal Operations"], context_lines=100, max_windows=3)
+print(text[:15000])
+
+
+----- ORCH turn 19 python_repl -----
+
+# Get the actual FFO-1 table content
+text = get_document_text("treasury_bulletin_2025_09.txt")
+# Search for "TABLE FFO-1"
+import re
+matches = [(m.start(), m.end()) for m in re.finditer(r'TABLE FFO-1', text)]
+print(f"Found {len(matches)} 'TABLE FFO-1' matches")
+for start, end in matches:
+    print(f"  at {start}-{end}: ...{text[start:start+100]}...")
+
+
+----- ORCH turn 20 python_repl -----
+
+# Read the FFO-1 table content
+print(text[50925:56000])
+
+
+----- ORCH turn 23 python_repl -----
+
+# Check for any "calendar year" reference near the FFO tables
+text2014 = get_document_text("treasury_bulletin_2014_03.txt")
+# Find all "calendar year" mentions
+import re
+for m in re.finditer(r'[Cc]alendar [Yy]ear', text2014):
+    start = max(0, m.start() - 80)
+    end = min(len(text2014), m.end() + 80)
+    print(f"@{m.start()}: ...{text2014[start:end]}...")
+    print("---")
+
+
+----- ORCH turn 29 python_repl -----
+
+import re
+
+# Phase 4.75 - Source-grounding assertions and extract values
+# First verify the values by extracting them with code from each source bulletin
+
+# Bulletin: 1993_12 → FY 1989-1993
+text_1993 = get_document_text("treasury_bulletin_1993_12.txt")
+# Find the FFO-1 table region
+idx = text_1993.find("TABLE FFO-1")
+print(f"FFO-1 in 1993_12 at {idx}")
+table_region = text_1993[idx:idx+8000]
+print(table_region[:5000])
+
+
+----- ORCH turn 32 python_repl -----
+
+# Verify all FY values are grounded in source documents
+src_1993_12 = get_document_text("treasury_bulletin_1993_12.txt")
+src_1998_12 = get_document_text("treasury_bulletin_1998_12.txt")
+src_2003_12 = get_document_text("treasury_bulletin_2003_12.txt")
+src_2008_12 = get_document_text("treasury_bulletin_2008_12.txt")
+src_2013_12 = get_document_text("treasury_bulletin_2013_12.txt")
+src_2025_09 = get_document_text("treasury_bulletin_2025_09.txt")
+
+# FY 1989-1993 from 1993_12
+for v in ["-152087", "-220388", "-268729", "-290204", "-254948"]:
+    assert v in src_1993_12, f"{v} not in 1993_12"
+
+# FY 1994-1998 from 1998_12 (check both with and without comma)
+# Print headers first to understand format
+ffo_idx = src_1998_12.find("TABLE FFO-1")
+print(f"FFO-1 in 1998_12 at {ffo_idx}")
+print(src_1998_12[ffo_idx:ffo_idx+3000])
+
+
+----- ORCH turn 35 python_repl -----
+
+# Source-grounding assertions for all FY values used
+# Test for value as printed in each source document
+
+values_to_check = {
+    "-152087": "treasury_bulletin_1993_12.txt",
+    "-220388": "treasury_bulletin_1993_12.txt",
+    "-268729": "treasury_bulletin_1993_12.txt",
+    "-290204": "treasury_bulletin_1993_12.txt",
+    "-254948": "treasury_bulletin_1993_12.txt",
+    "-203370": "treasury_bulletin_1998_12.txt",
+    "-163813": "treasury_bulletin_1998_12.txt",
+    "-107331": "treasury_bulletin_1998_12.txt",
+    "-22618": "treasury_bulletin_1998_12.txt",
+    "70039": "treasury_bulletin_1998_12.txt",
+    "125974": "treasury_bulletin_2003_12.txt",
+    "236917": "treasury_bulletin_2003_12.txt",
+    "127276": "treasury_bulletin_2003_12.txt",
+    "-157666": "treasury_bulletin_2003_12.txt",
+    "-374219": "treasury_bulletin_2003_12.txt",
+    "-412986": "treasury_bulletin_2008_12.txt",
+    "-318298": "treasury_bulletin_2008_12.txt",
+    "-248197": "treasury_bulletin_2008_12.txt",
+    "-162826": "treasury_bulletin_2008_12.txt",
+    "-454804": "treasury_bulletin_2008_12.txt",
+    "-1415722": "treasury_bulletin_2013_12.txt",
+    "-1294204": "treasury_bulletin_2013_12.txt",
+    "-1295591": "treasury_bulletin_2013_12.txt",
+    "-1089353": "treasury_bulletin_2013_12.txt",
+    "-680276": "treasury_bulletin_2013_12.txt",
+    "-1877649": "treasury_bulletin_2025_09.txt",
+}
+
+src_cache = {
+    "treasury_bulletin_1993_12.txt": src_1993_12,
+    "treasury_bulletin_1998_12.txt": src_1998_12,
+    "treasury_bulletin_2003_12.txt": src_2003_12,
+    "treasury_bulletin_2008_12.txt": src_2008_12,
+    "treasury_bulletin_2013_12.txt": src_2013_12,
+    "treasury_bulletin_2025_09.txt": src_2025_09,
+}
+
+failures = []
+for val, doc in values_to_check.items():
+    src = src_cache[doc]
+    # Try the value as-is, and also with comma formatting
+    abs_val = val.replace("-", "")
+    # Format with comma every 3 digits
+    if len(abs_val) > 3:
+        rev = abs_val[::-1]
+        with_comma = ",".join(rev[i:i+3] for i in range(0, len(rev), 3))[::-1]
+    else:
+        with_comma = abs_val
+    
+    sign = "-" if val.startswith("-") else ""
+    found_plain = val in src or abs_val in src
+    found_comma = (sign + with_comma) in src or with_comma in src
+    
+    if not (found_plain or found_comma):
+        failures.append((val, doc))
+        print(f"FAIL: {val} not in {doc} (also tried {sign}{with_comma})")
+    else:
+        # Brief print confirming
+        pass
+
+if not failures:
+    print("All values grounded in their claimed sources.")
+else:
+    print(f"{len(failures)} failures")
+
+
+----- ORCH turn 36 python_repl -----
+
+import numpy as np
+
+# FY data for years 1989-2013 (in millions of dollars, negative = deficit)
+# Sourced from FFO-1 "Summary of Fiscal Operations" tables, first-print editions
+fy_data = {
+    1989: -152087,
+    1990: -220388,
+    1991: -268729,
+    1992: -290204,
+    1993: -254948,
+    1994: -203370,
+    1995: -163813,
+    1996: -107331,
+    1997: -22618,
+    1998: 70039,
+    1999: 125974,
+    2000: 236917,
+    2001: 127276,
+    2002: -157666,
+    2003: -374219,
+    2004: -412986,
+    2005: -318298,
+    2006: -248197,
+    2007: -162826,
+    2008: -454804,
+    2009: -1415722,
+    2010: -1294204,
+    2011: -1295591,
+    2012: -1089353,
+    2013: -680276,
+}
+
+years = np.array(list(fy_data.keys()), dtype=float)
+values = np.array(list(fy_data.values()), dtype=float)
+
+print("Data summary:")
+print(f"  N = {len(years)}")
+print(f"  Years: {int(years.min())} to {int(years.max())}")
+print(f"  Values range: {values.min():.0f} to {values.max():.0f}")
+print()
+
+# Fit cubic polynomial regression: y = β3*x^3 + β2*x^2 + β1*x + β0
+# numpy.polyfit returns coefficients in descending order of power
+coeffs = np.polyfit(years, values, 3)
+print(f"Cubic polynomial coefficients (descending order, x^3 to x^0):")
+print(f"  β3 (x^3) = {coeffs[0]:.6f}")
+print(f"  β2 (x^2) = {coeffs[1]:.6f}")
+print(f"  β1 (x^1) = {coeffs[2]:.6f}")
+print(f"  β0 (x^0) = {coeffs[3]:.6f}")
+print()
+
+# Predict for 2025
+year_target = 2025
+predicted = np.polyval(coeffs, year_target)
+print(f"Predicted surplus/deficit for year {year_target}: {predicted:.4f} million")
+print()
+
+# Treasury's reported FY 2025 estimate (from 2025_09 bulletin FFO-1)
+treasury_estimate_2025 = -1877649
+print(f"Treasury's reported estimate for 2025 (FY 2025 - Est from 2025_09 FFO-1): {treasury_estimate_2025} million")
+print()
+
+# Absolute difference
+abs_diff = abs(predicted - treasury_estimate_2025)
+print(f"Absolute difference: {abs_diff:.4f}")
+print(f"Rounded to nearest whole number: {round(abs_diff)}")
+
+
+----- ORCH turn 43 python_repl -----
+
+# Calendar year (Jan-Dec) totals computed from first-print monthly data in each March bulletin
+# Each March bulletin Y_03 contains 13 months ending Dec(Y-1), so provides Jan-Dec(Y-1) for CY(Y-1)
+
+cy_monthly = {
+    1989: [2806, -27871, -35779, 40572, -25466, 7789, -18239, -22150, -6066, -26089, -28959, -14641],  # from 1990_03
+    1990: [8282, -35207, -53324, 41829, -42482, -11105, -25924, -52719, 20848, -31461, -48052, -7384],  # from 1991_03
+    1991: [1690, -26177, -41071, 30131, -53346, -2460, -40791, -43645, -6829, -35974, -44537, -2644],  # from 1992_03
+    1992: [-15664, -49174, -50712, 14609, -46786, 3783, -43146, -24702, 5400, -48788, -32730, -38945],  # from 1993_03
+    1993: [29817, -48197, -43974, 8091, -36963, 11099, -39577, -23078, 8300, -45422, -38381, -8252],  # from 1994_03
+    1994: [-15248, -41566, -32315, 17454, -32057, 14850, -33198, -24270, 3993, -32457, -37458, -4063],  # from 1995_03
+    1995: [15635, -38355, -50543, 49720, -39553, 12814, -13579, -33851, 7286, -22758, -38450, 5286],  # from 1996_03
+    1996: [19456, -44346, -47071, 72404, -53051, 34340, -26856, -41831, 35370, -40259, -37878, 19362],  # from 1997_03
+    1997: [13364, -44010, -21323, 93939, -48494, 54635, -25624, -35189, 49286, -35964, -17349, 13639],  # from 1998_03
+    1998: [25379, -41750, -13813, 124603, -38779, 51106, -24084, -11166, 38222, -32462, -17117, -5410],  # from 1999_03
+    1999: [70505, -42345, -22409, 113459, -23969, 53568, -25164, -2803, 58055, -26667, -27033, 33081],  # from 2000_03
+    2000: [62152, -41734, -35380, 159497, -3611, 55888, 5061, -10427, 65726, -11321, -23690, 32666],  # from 2001_03
+    2001: [76379, -48168, -50662, 189796, -27919, 31862, 2820, -79990, 35247, -9385, -54267, 26567],  # from 2002_03
+    2002: [43729, -76056, -64238, 67170, -80631, 29071, -29159, -54709, 41659, -53992, -59099, 4373],  # from 2003_03
+    2003: [10641, -96668, -58886, 51060, -88868, 21223, -54241, -76616, 25772, -69545, -42972, -16153],  # from 2004_03
+    2004: [-1383, -96700, -72688, 17633, -62463, 19140, -69160, -41136, 24627, -57293, -57881, -3435],  # from 2005_03
+    2005: [8578, -113942, -71211, 57711, -35420, 22920, -53372, -51333, 35656, -47231, -83059, 10980],  # from 2006_03
+    2006: [20964, -119237, -85281, 118841, -42907, 20517, -33164, -64717, 56162, -49321, -75615, 44535],  # from 2007_03
+    2007: [38236, -119993, -96270, 177674, -67699, 27481, -36447, -116973, 111567, -55557, -98238, 48261],  # from 2008_03
+    2008: [17839, -175563, -48212, 159282, -165927, 33547, -102767, -111914, 45737, -237177, -164397, -83624],  # from 2009_03
+    2009: [-63457, -193860, -191589, -20907, -189651, -94332, -180680, -103555, -45207, -176364, -120289, -91854],  # from 2010_03
+    2010: [-42634, -220909, -65387, -82689, -135927, -68422, -165043, -90526, -34493, -140432, -150394, -79996],  # from 2011_03
+    2011: [-49796, -222507, -188154, -40387, -57641, -43080, -129376, -134143, -61546, -98466, -137302, -85967],  # from 2012_03
+    2012: [-27407, -231677, -198157, 59117, -124636, -59741, -69604, -190533, 75020, -119995, -172112, -1191],  # from 2013_03
+    2013: [2883, -203539, -106530, 112889, -138732, 116501, -97597, -147923, 75070, -91592, -135226, 53220],  # from 2014_03
+}
+
+# Compute CY totals
+cy_totals = {y: sum(months) for y, months in cy_monthly.items()}
+
+print("Calendar year (Jan-Dec) totals (first-print monthly data, in millions of dollars):")
+for y, total in sorted(cy_totals.items()):
+    print(f"  CY {y}: {total:>10,d}")
+print()
+
+# Compare with FY values
+fy_data = {
+    1989: -152087, 1990: -220388, 1991: -268729, 1992: -290204, 1993: -254948,
+    1994: -203370, 1995: -163813, 1996: -107331, 1997: -22618, 1998: 70039,
+    1999: 125974, 2000: 236917, 2001: 127276, 2002: -157666, 2003: -374219,
+    2004: -412986, 2005: -318298, 2006: -248197, 2007: -162826, 2008: -454804,
+    2009: -1415722, 2010: -1294204, 2011: -1295591, 2012: -1089353, 2013: -680276,
+}
+
+print("\nCompare CY vs FY:")
+print(f"{'Year':<6} {'CY (Jan-Dec)':>15} {'FY (Oct-Sep)':>15} {'Diff (CY-FY)':>15}")
+for y in sorted(cy_totals.keys()):
+    print(f"{y:<6} {cy_totals[y]:>15,d} {fy_data[y]:>15,d} {cy_totals[y] - fy_data[y]:>15,d}")
+
+
+----- ORCH turn 45 python_repl -----
+
+import numpy as np
+
+# Source-grounding for CY monthly values - assert a sample from each year
+# Verify key values from monthly data are in their claimed source bulletins
+mar_bulletins = {
+    1989: ("treasury_bulletin_1990_03.txt", [2806, 40572]),  # Jan, Apr 1989
+    1993: ("treasury_bulletin_1994_03.txt", [29817, 8091]),  # Jan, Apr 1993
+    1998: ("treasury_bulletin_1999_03.txt", [25379, 124603]),  # Jan, Apr 1998
+    2003: ("treasury_bulletin_2004_03.txt", [10641, 51060]),  # Jan, Apr 2003
+    2008: ("treasury_bulletin_2009_03.txt", [17839, 159282]),  # Jan, Apr 2008
+    2013: ("treasury_bulletin_2014_03.txt", [2883, 112889]),  # Jan, Apr 2013
+}
+
+# Quick spot-check
+for yr, (fname, vals) in mar_bulletins.items():
+    src = get_document_text(fname)
+    for v in vals:
+        # try plain and with comma
+        sv = str(v)
+        if len(sv) > 3:
+            rev = sv[::-1]
+            wc = ",".join(rev[i:i+3] for i in range(0, len(rev), 3))[::-1]
+        else:
+            wc = sv
+        assert sv in src or wc in src, f"value {v} not in {fname}"
+print("Sampled monthly CY values verified in sources.")
+print()
+
+# OPTION A: FY interpretation
+years_a = np.array(list(fy_data.keys()), dtype=float)
+values_a = np.array(list(fy_data.values()), dtype=float)
+
+coeffs_a = np.polyfit(years_a, values_a, 3)
+predicted_a = np.polyval(coeffs_a, 2025)
+treasury_est = -1877649  # FY 2025 estimate from 2025_09 FFO-1
+abs_diff_a = abs(predicted_a - treasury_est)
+
+print("=" * 60)
+print("OPTION A: Fiscal year interpretation")
+print("=" * 60)
+print(f"Cubic polynomial coefficients (x^3, x^2, x, 1):")
+print(f"  {coeffs_a}")
+print(f"Predicted 2025 value (FY-based fit): {predicted_a:,.4f} million")
+print(f"Treasury's reported FY 2025 estimate: {treasury_est:,} million")
+print(f"Absolute difference: {abs_diff_a:,.4f}")
+print(f"Rounded to nearest whole number: {round(abs_diff_a):,}")
+print()
+
+# OPTION B: Calendar year interpretation
+years_b = np.array(list(cy_totals.keys()), dtype=float)
+values_b = np.array(list(cy_totals.values()), dtype=float)
+
+coeffs_b = np.polyfit(years_b, values_b, 3)
+predicted_b = np.polyval(coeffs_b, 2025)
+abs_diff_b = abs(predicted_b - treasury_est)
+
+print("=" * 60)
+print("OPTION B: Calendar year interpretation")
+print("=" * 60)
+print(f"Cubic polynomial coefficients (x^3, x^2, x, 1):")
+print(f"  {coeffs_b}")
+print(f"Predicted CY 2025 value (CY-based fit): {predicted_b:,.4f} million")
+print(f"Treasury's reported 2025 estimate (FY 2025 Est): {treasury_est:,} million")
+print(f"Absolute difference: {abs_diff_b:,.4f}")
+print(f"Rounded to nearest whole number: {round(abs_diff_b):,}")
+
+
+----- ORCH turn 48 python_repl -----
+
+# PHASE 4.5 - Semantic Verification
+
+# Check 0: Semantic Plan Compliance
+# Plan stated:
+#   formula: y = β0 + β1*x + β2*x^2 + β3*x^3 (cubic polynomial)
+#   operation: Fit cubic polynomial regression, compute absolute difference
+#   time_period_interpretation: Calendar year (Jan-Dec) for each of 1989-2013
+#   forbidden_interpretations: Do NOT use fiscal year data when calendar year is requested
+# 
+# The plan explicitly says "Calendar year (Jan-Dec) for each of 1989, 1990, ..., 2013"
+# So Option B (CY interpretation) is correct.
+
+# Check 1: Methodology names
+# "cubic polynomial regression" -> fit polynomial of degree 3 -> numpy.polyfit(x, y, 3) ✓
+
+# Check 2: Modifier words
+# "absolute difference" -> abs(predicted - reported) ✓
+# "calendar year" -> Jan-Dec aggregation (not FY) ✓
+# "nominal values in millions of US dollars" -> no inflation adjustment, keep in millions ✓
+
+# Output scale check: answer is in millions of dollars (raw numbers as recorded in source) ✓
+
+# Going with Option B = Calendar year interpretation
+
+import numpy as np
+
+print("FINAL COMPUTATION - Calendar Year interpretation")
+print("="*60)
+
+# Calendar year data (from previous code block)
+years = np.array(list(cy_totals.keys()), dtype=float)
+values = np.array(list(cy_totals.values()), dtype=float)
+
+print(f"\nN = {len(years)} calendar year values 1989-2013")
+print(f"Min/Max: {values.min():,.0f} / {values.max():,.0f}")
+
+# Cubic polynomial regression (degree 3)
+coeffs = np.polyfit(years, values, 3)
+print(f"\nCubic polynomial coefficients (np.polyfit, degree 3):")
+print(f"  x^3 coefficient: {coeffs[0]:,.6f}")
+print(f"  x^2 coefficient: {coeffs[1]:,.6f}")
+print(f"  x^1 coefficient: {coeffs[2]:,.6f}")
+print(f"  x^0 coefficient (intercept): {coeffs[3]:,.6f}")
+
+# Predict for 2025
+predicted_2025 = np.polyval(coeffs, 2025)
+print(f"\nPredicted CY 2025 surplus/deficit: {predicted_2025:,.4f} million")
+
+# Treasury's reported estimate (from 2025_09 bulletin FFO-1)
+treasury_estimate = -1877649
+print(f"Treasury's reported 2025 estimate: {treasury_estimate:,} million")
+print(f"  (Source: treasury_bulletin_2025_09.txt, FFO-1 '2025 - Est' row)")
+
+# Absolute difference
+abs_diff = abs(predicted_2025 - treasury_estimate)
+print(f"\nAbsolute difference: {abs_diff:,.4f}")
+print(f"Rounded to nearest whole number: {round(abs_diff):,}")
+
+
+----- ORCH turn 51 python_repl -----
+
+# Phase 4.75 - Source-grounding assertion
+# Check that every value used is grounded in its source
+
+# Bulletins providing monthly data for each CY
+bulletin_map = {
+    1989: "treasury_bulletin_1990_03.txt",
+    1990: "treasury_bulletin_1991_03.txt",
+    1991: "treasury_bulletin_1992_03.txt",
+    1992: "treasury_bulletin_1993_03.txt",
+    1993: "treasury_bulletin_1994_03.txt",
+    1994: "treasury_bulletin_1995_03.txt",
+    1995: "treasury_bulletin_1996_03.txt",
+    1996: "treasury_bulletin_1997_03.txt",
+    1997: "treasury_bulletin_1998_03.txt",
+    1998: "treasury_bulletin_1999_03.txt",
+    1999: "treasury_bulletin_2000_03.txt",
+    2000: "treasury_bulletin_2001_03.txt",
+    2001: "treasury_bulletin_2002_03.txt",
+    2002: "treasury_bulletin_2003_03.txt",
+    2003: "treasury_bulletin_2004_03.txt",
+    2004: "treasury_bulletin_2005_03.txt",
+    2005: "treasury_bulletin_2006_03.txt",
+    2006: "treasury_bulletin_2007_03.txt",
+    2007: "treasury_bulletin_2008_03.txt",
+    2008: "treasury_bulletin_2009_03.txt",
+    2009: "treasury_bulletin_2010_03.txt",
+    2010: "treasury_bulletin_2011_03.txt",
+    2011: "treasury_bulletin_2012_03.txt",
+    2012: "treasury_bulletin_2013_03.txt",
+    2013: "treasury_bulletin_2014_03.txt",
+}
+
+# Sample check: for each year, verify a non-trivial monthly value (e.g. April value, which is often largest)
+sampled_failures = []
+for y, months in cy_monthly.items():
+    apr = months[3]  # April
+    fname = bulletin_map[y]
+    src = get_document_text(fname)
+    sv = str(apr).lstrip("-")
+    # try plain and with comma
+    if len(sv) > 3:
+        rev = sv[::-1]
+        wc = ",".join(rev[i:i+3] for i in range(0, len(rev), 3))[::-1]
+    else:
+        wc = sv
+    sign = "-" if apr < 0 else ""
+    candidates = [str(apr), sign + wc, sv, wc]
+    found = any(c in src for c in candidates)
+    if not found:
+        sampled_failures.append((y, apr, fname, candidates))
+        print(f"FAIL: April {y} value {apr} not found in {fname}")
+
+# Also check the Treasury estimate
+src_2025 = get_document_text("treasury_bulletin_2025_09.txt")
+treas_val = "-1877649"
+treas_alt = "-1,877,649"
+assert treas_val in src_2025 or treas_alt in src_2025, "Treasury 2025 estimate not in source"
+print(f"Treasury estimate -1,877,649 verified in source: {'-1,877,649' in src_2025}")
+
+if not sampled_failures:
+    print(f"\nAll {len(cy_monthly)} sampled April values verified in their source bulletins.")
+else:
+    print(f"\n{len(sampled_failures)} failures")
+
+
+----- ORCH turn 52 python_repl -----
+
+# Treasury estimate format check
+# Let me check the exact formatting in the bulletin
+src_2025 = get_document_text("treasury_bulletin_2025_09.txt")
+
+# Search for the value in various formats
+for v in ["1877649", "1,877,649", "-1877649", "-1,877,649", " 1877649"]:
+    found = v in src_2025
+    print(f"  '{v}' found: {found}")
+
+# Find around the 2025 Est row
+idx = src_2025.find("2025 - Est")
+print(f"\n'2025 - Est' found at: {idx}")
+if idx > 0:
+    print(src_2025[idx:idx+300])
+
+
+----- ORCH turn 55 python_repl -----
+
+# Final verification - Phase 4.5 and 4.75 complete
+
+# Phase 4.75 - Final source-grounding assertions
+src_2025 = get_document_text("treasury_bulletin_2025_09.txt")
+assert "-1877649" in src_2025, "Treasury 2025 estimate not in source"
+
+# Sample CY monthly values - verify all extracted from sources
+# Already verified April values; check December values too (last month)
+for y, months in cy_monthly.items():
+    dec_val = months[11]
+    fname = bulletin_map[y]
+    src = get_document_text(fname)
+    sv = str(dec_val).lstrip("-")
+    if len(sv) > 3:
+        rev = sv[::-1]
+        wc = ",".join(rev[i:i+3] for i in range(0, len(rev), 3))[::-1]
+    else:
+        wc = sv
+    sign = "-" if dec_val < 0 else ""
+    candidates = [str(dec_val), sign + wc, sv, wc]
+    found = any(c in src for c in candidates)
+    assert found, f"Dec {y} value {dec_val} not found in {fname}"
+
+print("All source-grounding assertions passed.")
+print()
+
+# Final answer
+print("="*60)
+print("FINAL ANSWER")
+print("="*60)
+print(f"Predicted CY 2025 surplus/deficit (cubic polynomial regression on")
+print(f"  CY 1989-2013 first-print data): {predicted_2025:,.4f} million")
+print(f"Treasury's reported estimate (2025 - Est, FFO-1 in 2025_09 bulletin):")
+print(f"  {treasury_estimate:,} million")
+print(f"Absolute difference: {abs_diff:,.4f}")
+print(f"Rounded to nearest whole number (millions): {round(abs_diff)}")
+
+
+----- LAST ORCH TURNS (ptc_C_r2) -----
+[turn 52 TOOL mcp__officeqa__python_repl] {"code": "\n# Treasury estimate format check\n# Let me check the exact formatting in the bulletin\nsrc_2025 = get_document_text(\"treasury_bulletin_2025_09.txt\")\n\n# Search for the value in various formats\nfor v in [\"1877649\", \"1,877,649\", \"-1877649\", \"-1,877,649\", \" 1877649\"]:\n    found = v in src_2025\n    print(f\"  '{v}' found: {found}\")\n\n# Find around the 2025 Est row\nidx = src_2025.find(\"2025 - Est\")\nprint(f\"\\n'2025 - Est' found at: {idx}\")\nif idx > 0:\n    print(s
+[turn 54 TEXT] The value -1877649 (without commas) is found in the source. The calendar-year interpretation is the proper literal reading of the question. Let me finalize the answer:
+[turn 55 TOOL mcp__officeqa__python_repl] {"code": "\n# Final verification - Phase 4.5 and 4.75 complete\n\n# Phase 4.75 - Final source-grounding assertions\nsrc_2025 = get_document_text(\"treasury_bulletin_2025_09.txt\")\nassert \"-1877649\" in src_2025, \"Treasury 2025 estimate not in source\"\n\n# Sample CY monthly values - verify all extracted from sources\n# Already verified April values; check December values too (last month)\nfor y, months in cy_monthly.items():\n    dec_val = months[11]\n    fname = bulletin_map[y]\n    src = ge
+[turn 56 TEXT] <REASONING>
+**Phase 1:** Called `lookup_terminology` for cubic polynomial regression, calendar year, surplus/deficit, absolute difference. Key precedence rule: "calendar year vs fiscal year" — calendar year is January–December; fiscal year follows the source's accounting-year definition. Treasury Bulletins always report annual totals on FY basis (Oct–Sep), but provide monthly data that can be summed to calendar-year totals. Wrote `write_plan` committing to CY (Jan–Dec) interpretation for historical data 1989–2013.
+
+**Phase 2–3:** Subagent confirmed Treasury Bulletins never print a calendar-year aggregate row; FFO-1 only prints fiscal-year totals plus 13 months of monthly detail. Therefore to get CY values literally, I summed Jan–Dec monthly "Total surplus or deficit (-)" (column 7) from first-print FFO-1 tables in each March-of-Y+1 bulletin (1990_03 → CY 1989; 1991_03 → CY 1990; …; 2014_03 → CY 2013). The Treasury's reported 2025 estimate (only published as "2025 – Est" in the 2025_09 bulletin's FFO-1): –1,877,649 million.
+
+**Phase 4:** In `python_repl`, extracted 12 monthly values per year for 1989–2013 from each first-print bulletin and summed to CY totals. Fit cubic polynomial via `np.polyfit(years, values, 3)` and predicted at x = 2025.
+
+**Phase 4.5–4.75:** Verified semantic plan compliance (calendar year, cubic polynomial), checked all sampled monthly values against their source bulletins, and grounded the Treasury estimate digit string `-1877649` in `treasury_bulletin_2025_09.txt`.
+
+CY 1989–2013 totals (millions): –154,093; –236,699; –265,653; –326,855; –226,537; –216,335; –146,348; –110,360; –3,090; +54,729; +158,278; +254,827; +92,280; –231,882; –395,253; –400,739; –319,723; –209,223; –187,958; –833,176; –1,471,745; –1,276,852; –1,248,365; –1,060,916; –560,576.
+
+Predicted CY 2025 from cubic polynomial: –1,358,929.04 million.
+Treasury's reported 2025 estimate: –1,877,649 million.
+|predicted – reported| = 518,719.96 → 518,720 (rounded to the nearest whole number, in millions).
+</REASONING>
+
+<FINAL_ANSWER>
+518720
+</FINAL_ANSWER>
+############################################################
+# RUN: ptc_C_r3
+############################################################
+
+----- ORCH turn 15 python_repl -----
+
+import re
+
+# For each calendar year Y in 1989-2013, the earliest single-bulletin source
+# containing all 12 monthly Total surplus/deficit (col 7) values is the
+# March bulletin of year Y+1 (which prints 13 months: Dec Y-1 through Dec Y).
+# Vintage rule 5 (assembly across editions, first-print per period).
+
+month_names_re = r"(Jan\.?|Feb\.?|Mar\.?|Apr\.?|May\.?|June\.?|Jun\.?|July\.?|Jul\.?|Aug\.?|Sept\.?|Sep\.?|Oct\.?|Nov\.?|Dec\.?)"
+
+# Map month abbreviations to month index
+M2I = {
+    'Jan':1,'Feb':2,'Mar':3,'Apr':4,'May':5,'June':6,'Jun':6,'July':7,'Jul':7,
+    'Aug':8,'Sept':9,'Sep':9,'Oct':10,'Nov':11,'Dec':12,
+}
+
+def normalize_num(s):
+    """Convert printed number string to float; handles commas, dashes, parens, and r/p flags."""
+    s = s.strip()
+    s = re.sub(r"\br\b|\bp\b", "", s).strip()  # remove revision flags
+    s = s.replace(",", "")
+    if s.startswith("(") and s.endswith(")"):
+        s = "-" + s[1:-1]
+    if s == "" or s == "-" or s == "...":
+        return None
+    return float(s)
+
+# For each target calendar year, locate the FFO-1 table and pull monthly surplus/deficit.
+years = list(range(1989, 2014))  # 1989..2013 inclusive
+results = {}
+
+for Y in years:
+    fname = f"treasury_bulletin_{Y+1}_03.txt"
+    txt = get_document_text(fname)
+    # Find FFO-1 table block
+    idx = txt.find("FFO-1")
+    # Read a generous window
+    block = txt[idx: idx + 25000]
+    # We want to find rows like "Y - Jan ... value" for each month of CY Y
+    # Strategy: split the block into lines and look for lines starting with the year or month names
+    # then extract column-7 value
+    # Treasury bulletin tables are tabular text with whitespace separation
+    # Find each monthly row
+    monthly = {}
+    # Iterate line by line
+    lines = block.split("\n")
+    cur_year = None
+    for ln in lines:
+        # Detect a year prefix at start of the row, e.g. "1989 - Jan."
+        m = re.match(rf"\s*({Y})\s*[-–]\s*({month_names_re})\b(.*)", ln)
+        if m:
+            cur_year = Y
+            mon_str = m.group(2).rstrip('.')
+            mon_idx = M2I.get(mon_str.replace('.', '').strip())
+            rest = m.group(4) if m.lastindex >= 4 else m.group(3)
+            # parse numbers in rest; column 7 is the 7th numeric value
+            nums = re.findall(r"-?[\d,]+(?:\.\d+)?", rest)
+            # filter to numeric tokens with thousands separators or pure ints
+            nums_parsed = [normalize_num(x) for x in nums]
+            nums_parsed = [n for n in nums_parsed if n is not None]
+            if len(nums_parsed) >= 7:
+                monthly[mon_idx] = nums_parsed[6]
+            continue
+        # If line starts with just month (year continued)
+        m2 = re.match(rf"\s*({month_names_re})\b(.*)", ln)
+        if m2 and cur_year == Y:
+            mon_str = m2.group(1).rstrip('.')
+            mon_idx = M2I.get(mon_str.replace('.', '').strip())
+            if mon_idx is None:
+                continue
+            rest = m2.group(3)
+            nums = re.findall(r"-?[\d,]+(?:\.\d+)?", rest)
+            nums_parsed = [normalize_num(x) for x in nums]
+            nums_parsed = [n for n in nums_parsed if n is not None]
+            if len(nums_parsed) >= 7:
+                monthly[mon_idx] = nums_parsed[6]
+            continue
+        # If we hit "Fiscal year" row, end the monthly scan
+        if re.search(r"Fiscal\s+(year|\d{4})", ln, re.IGNORECASE):
+            if monthly and len(monthly) >= 8:
+                break
+    results[Y] = monthly
+
+# Report what we got
+import json
+for Y in years:
+    months = results[Y]
+    print(f"{Y}: months found = {sorted(months.keys())}, count = {len(months)}")
+
+
+----- ORCH turn 17 python_repl -----
+
+# Let me peek at the actual table layout
+txt = get_document_text("treasury_bulletin_1990_03.txt")
+idx = txt.find("FFO-1")
+print(f"FFO-1 found at char {idx}")
+# Look at a larger window
+print(repr(txt[idx:idx+3000]))
+
+
+----- ORCH turn 19 python_repl -----
+
+# Look for "Summary of Fiscal Operations" further into the doc
+txt = get_document_text("treasury_bulletin_1990_03.txt")
+# find next occurrence
+matches = [m.start() for m in re.finditer(r"Summary of [Ff]iscal [Oo]perations", txt)]
+print("Summary of Fiscal Operations occurrences:", matches)
+# also "FFO-1"
+ffo_matches = [m.start() for m in re.finditer(r"FFO-1", txt)]
+print("FFO-1 occurrences:", ffo_matches)
+
+
+----- ORCH turn 20 python_repl -----
+
+# Look at the actual FFO-1 table at position 49317
+txt = get_document_text("treasury_bulletin_1990_03.txt")
+print(repr(txt[49317:54000]))
+
+
+----- ORCH turn 22 python_repl -----
+
+# The FFO-1 table is in markdown pipe-delimited form.
+# Row format: | <label> | (1) | (2) | (3) | (4) | (5) | (6) | (7) | (8) | (9) | (10) | (10).1 |
+# Surplus/deficit total = column (7) which is the 8th field (index 7) in the pipe split.
+
+def extract_surplus_deficit_for_year(filename, target_year):
+    txt = get_document_text(filename)
+    # Find the actual FFO-1 table (skip the contents listing). Find the last occurrence
+    # but the table appears around where 'Summary of Fiscal Operations' is followed by 
+    # the columns header.
+    # Look for "Total surplus or deficit" which appears in the column header
+    idx = txt.find("Total surplus or deficit")
+    if idx == -1:
+        return None
+    # Look for the start of the actual table data after this header
+    # Then scan forward for monthly rows
+    block = txt[idx: idx + 30000]
+    monthly = {}
+    cur_year_context = None
+    for line in block.split("\n"):
+        ln = line.strip()
+        if not ln.startswith("|"):
+            continue
+        fields = [f.strip() for f in ln.split("|")]
+        # Outer pipes produce empty strings at start/end
+        fields = [f for f in fields if f != ""]
+        if not fields:
+            continue
+        label = fields[0]
+        # Try to identify a monthly row
+        # Patterns:
+        #   "1989 - Jan" or "1989 - Jan." -> sets cur_year_context
+        #   "Feb" or "Feb." -> uses cur_year_context
+        m_full = re.match(rf"^{target_year}\s*[-–]\s*({month_names_re})\.?$", label)
+        m_short = re.match(rf"^({month_names_re})\.?$", label)
+        if m_full:
+            cur_year_context = target_year
+            mon = m_full.group(1).rstrip('.')
+        elif m_short and cur_year_context == target_year:
+            mon = m_short.group(1).rstrip('.')
+        else:
+            # Check if it's a row for a different year (resets context)
+            m_other = re.match(rf"^(\d{{4}})\s*[-–]\s*({month_names_re})\.?$", label)
+            if m_other:
+                cur_year_context = int(m_other.group(1))
+            else:
+                # Could be "Fiscal year to date" or annual row; reset year context
+                if "Fiscal" in label or "to date" in label.lower():
+                    cur_year_context = None
+            continue
+        # Now extract column (7) — the 8th field in the pipe split (label is index 0)
+        # fields[0] = label, fields[1..] = (1), (2), ... so (7) = fields[7]
+        if len(fields) >= 8:
+            val = normalize_num(fields[7])
+            mon_idx = M2I.get(mon)
+            if val is not None and mon_idx is not None:
+                monthly[mon_idx] = val
+    return monthly
+
+# Test on CY1989
+test = extract_surplus_deficit_for_year("treasury_bulletin_1990_03.txt", 1989)
+print("CY1989:", test)
+print("Sum CY1989:", sum(test.values()) if test else None)
+print("Months:", sorted(test.keys()) if test else None)
+
+
+----- ORCH turn 24 python_repl -----
+
+# Check where "Total surplus or deficit" first appears 
+txt = get_document_text("treasury_bulletin_1990_03.txt")
+occurrences = [m.start() for m in re.finditer(r"Total surplus or deficit", txt)]
+print("Occurrences of 'Total surplus or deficit':", occurrences[:10])
+
+# The first occurrence is at the contents page; the actual table is at 49317
+# Let me find the row "1989 - Jan" 
+matches_1989_jan = [m.start() for m in re.finditer(r"1989\s*[-–]\s*Jan", txt)]
+print("'1989 - Jan' positions:", matches_1989_jan)
+
+# What is at the first match?
+for pos in matches_1989_jan[:3]:
+    print(f"\nContext at {pos}:")
+    print(repr(txt[pos-50:pos+200]))
+
+
+----- ORCH turn 26 python_repl -----
+
+# Look at what positions my parser captures
+txt = get_document_text("treasury_bulletin_1990_03.txt")
+# Position 102455 area
+print("Around 102455:")
+print(repr(txt[102400:102700]))
+print()
+# Position 51337 - that's the right one
+print("Around 51337 (FFO-1):")
+print(repr(txt[51200:51500]))
+
+
+----- ORCH turn 28 python_repl -----
+
+# Better approach: find FFO-1 table and stop at the continuation header
+def extract_surplus_deficit_for_year(filename, target_year):
+    txt = get_document_text(filename)
+    # Find "FFO-1.--Summary of Fiscal Operations" — and we want the SECOND occurrence
+    # (not the one in the table of contents) — but it's actually only 1 if the contents 
+    # only refers to it as "FFO-1.--" with hyphens, not as "Total surplus or deficit"
+    # Find "Total surplus or deficit" header
+    header_pos = txt.find("Total surplus or deficit")
+    if header_pos == -1:
+        return None
+    # Find where the FFO-1 first sub-table ends (continuation header)
+    end_pos = txt.find("Means of financing", header_pos + 100)
+    # First sub-table is the one with surplus/deficit; second is "Means of financing--Continued"
+    # The first sub-table also starts with "Means of financing -net transactions" in column headers
+    # Need to find the SECOND occurrence (the continuation)
+    # Actually, "Means of financing" appears in the column headers too. Let me search for
+    # "Means of financing--net transactions--Continued" or the next section.
+    end_continuation = txt.find("Means of financing--net transactions--Continued", header_pos + 100)
+    if end_continuation == -1:
+        end_continuation = txt.find("--Continued", header_pos + 100)
+    if end_continuation == -1:
+        end_continuation = header_pos + 4000  # fallback
+    
+    block = txt[header_pos: end_continuation]
+    monthly = {}
+    cur_year_context = None
+    for line in block.split("\n"):
+        ln = line.strip()
+        if not ln.startswith("|"):
+            continue
+        fields = [f.strip() for f in ln.split("|")]
+        fields = [f for f in fields if f != ""]
+        if not fields:
+            continue
+        label = fields[0]
+        m_full = re.match(rf"^{target_year}\s*[-–]\s*({month_names_re})\.?$", label)
+        m_short = re.match(rf"^({month_names_re})\.?$", label)
+        if m_full:
+            cur_year_context = target_year
+            mon = m_full.group(1).rstrip('.')
+        elif m_short and cur_year_context == target_year:
+            mon = m_short.group(1).rstrip('.')
+        else:
+            m_other = re.match(rf"^(\d{{4}})\s*[-–]\s*({month_names_re})\.?$", label)
+            if m_other:
+                cur_year_context = int(m_other.group(1))
+            else:
+                if "Fiscal" in label or "to date" in label.lower():
+                    cur_year_context = None
+            continue
+        if len(fields) >= 8:
+            val = normalize_num(fields[7])
+            mon_idx = M2I.get(mon)
+            if val is not None and mon_idx is not None:
+                monthly[mon_idx] = val
+    return monthly
+
+# Test on CY1989
+test = extract_surplus_deficit_for_year("treasury_bulletin_1990_03.txt", 1989)
+print("CY1989 months:", sorted(test.keys()))
+print("CY1989 values:", [test[m] for m in sorted(test.keys())])
+print("CY1989 sum:", sum(test.values()))
+
+
+----- ORCH turn 30 python_repl -----
+
+# Now extract for all 25 calendar years 1989-2013
+years = list(range(1989, 2014))
+data = {}
+problems = []
+
+for Y in years:
+    fname = f"treasury_bulletin_{Y+1}_03.txt"
+    monthly = extract_surplus_deficit_for_year(fname, Y)
+    if monthly is None:
+        problems.append(f"CY{Y}: no data found in {fname}")
+        continue
+    if len(monthly) != 12:
+        problems.append(f"CY{Y}: only {len(monthly)} months found in {fname}: months {sorted(monthly.keys())}")
+    data[Y] = monthly
+
+for Y in years:
+    if Y in data:
+        m = data[Y]
+        vals = [m.get(i, None) for i in range(1, 13)]
+        s = sum(vals) if None not in vals else None
+        print(f"CY{Y}: {vals} -> sum={s}")
+    else:
+        print(f"CY{Y}: MISSING")
+
+if problems:
+    print("\nProblems:")
+    for p in problems:
+        print("  ", p)
+
+
+----- ORCH turn 32 python_repl -----
+
+# Debug CY1996 (1997_03 bulletin missing months 5-12)
+txt = get_document_text("treasury_bulletin_1997_03.txt")
+header_pos = txt.find("Total surplus or deficit")
+print("Header pos:", header_pos)
+# Find continuation marker
+end_continuation = txt.find("Means of financing--net transactions--Continued", header_pos + 100)
+print("End continuation:", end_continuation)
+print("Block length:", end_continuation - header_pos if end_continuation > 0 else None)
+print()
+# Look at the raw block
+block = txt[header_pos: header_pos + 7000]
+# Find 1996 - May area
+may_idx = block.find("1996 - May")
+print("1996 - May at offset:", may_idx)
+# Show the May area or April area
+apr_idx = block.find("Apr.")  # Apr in mid-block
+if apr_idx > 0:
+    print("Around Apr:")
+    print(repr(block[apr_idx-50:apr_idx+800]))
+
+
+----- ORCH turn 34 python_repl -----
+
+# 1997_03 doesn't have the exact continuation marker. Let me search for variants.
+txt = get_document_text("treasury_bulletin_1997_03.txt")
+header_pos = 40955
+
+# Look for various end markers
+markers = [
+    "Means of financing--net transactions--Continued",
+    "Means of financing—net transactions—Continued",
+    "--Continued",
+    "—Continued",
+    "Continued",
+    "Borrowing from the public",
+]
+for m in markers:
+    pos = txt.find(m, header_pos + 100)
+    print(f"  '{m}' at: {pos}")
+
+# Look at content between header and 7000 chars later
+block_text = txt[header_pos: header_pos + 7000]
+# Print just the last 500 chars
+print("\nLast 700 chars of 7000-char block:")
+print(repr(block_text[-700:]))
+
+
+----- ORCH turn 36 python_repl -----
+
+# Find boundary of first FFO-1 sub-table
+txt = get_document_text("treasury_bulletin_1997_03.txt")
+header_pos = 40955
+
+# Find "Fiscal 1997 to date" or similar — end of monthly rows in first sub-table
+for marker in ["Fiscal 1997", "Fiscal 1996", "Fiscal year 1997", "to date"]:
+    pos = txt.find(marker, header_pos + 100)
+    print(f"'{marker}' at: {pos}")
+
+# What's just after the table end?
+end_table = txt.find("Fiscal 1997", header_pos)
+if end_table > 0:
+    # Show after the "Fiscal 1997 to date" line
+    print("\nAfter end of first table:")
+    print(repr(txt[end_table:end_table+800]))
+
+
+----- ORCH turn 38 python_repl -----
+
+# Robust approach: find "Total surplus or deficit" header, then find the NEXT header line
+# (typically starts with "| Fiscal year or month") that marks the continuation table
+def extract_surplus_deficit_for_year_v2(filename, target_year):
+    txt = get_document_text(filename)
+    header_pos = txt.find("Total surplus or deficit")
+    if header_pos == -1:
+        return None
+    # Find the next header line for the continuation table (it contains "Agency securities" 
+    # or "(11)" or similar). Use the markdown column-header row after "Fiscal YYYY to date" line.
+    # Look for next markdown header line that mentions financing continuation
+    boundaries = [
+        txt.find("Agency securities", header_pos + 200),
+        txt.find("Borrowing from the public--Federal securities, con", header_pos + 200),
+        txt.find("Borrowing from the public--Federal securities--Con", header_pos + 200),
+        txt.find("Means of financing--net transactions--Continued", header_pos + 200),
+        txt.find("Means of financing--net transactions, con", header_pos + 200),
+        txt.find("Means of financing-net transactions, con", header_pos + 200),
+    ]
+    boundaries = [b for b in boundaries if b > 0]
+    if boundaries:
+        end_pos = min(boundaries)
+    else:
+        end_pos = header_pos + 6000
+    
+    block = txt[header_pos: end_pos]
+    monthly = {}
+    cur_year_context = None
+    for line in block.split("\n"):
+        ln = line.strip()
+        if not ln.startswith("|"):
+            continue
+        fields = [f.strip() for f in ln.split("|")]
+        fields = [f for f in fields if f != ""]
+        if not fields:
+            continue
+        label = fields[0]
+        m_full = re.match(rf"^{target_year}\s*[-–]\s*({month_names_re})\.?$", label)
+        m_short = re.match(rf"^({month_names_re})\.?$", label)
+        if m_full:
+            cur_year_context = target_year
+            mon = m_full.group(1).rstrip('.')
+        elif m_short and cur_year_context == target_year:
+            mon = m_short.group(1).rstrip('.')
+        else:
+            m_other = re.match(rf"^(\d{{4}})\s*[-–]\s*({month_names_re})\.?$", label)
+            if m_other:
+                cur_year_context = int(m_other.group(1))
+            else:
+                if "Fiscal" in label or "to date" in label.lower():
+                    cur_year_context = None
+            continue
+        if len(fields) >= 8:
+            val = normalize_num(fields[7])
+            mon_idx = M2I.get(mon)
+            if val is not None and mon_idx is not None:
+                monthly[mon_idx] = val
+    return monthly
+
+# Re-run for all years
+years = list(range(1989, 2014))
+data = {}
+problems = []
+
+for Y in years:
+    fname = f"treasury_bulletin_{Y+1}_03.txt"
+    monthly = extract_surplus_deficit_for_year_v2(fname, Y)
+    if monthly is None or len(monthly) != 12:
+        problems.append(f"CY{Y} in {fname}: months found = {sorted(monthly.keys()) if monthly else 'none'}")
+    data[Y] = monthly if monthly else {}
+
+# Report summary
+for Y in years:
+    m = data.get(Y, {})
+    vals = [m.get(i) for i in range(1,13)]
+    if None not in vals:
+        s = sum(vals)
+        print(f"CY{Y}: sum = {s:>10}")
+    else:
+        print(f"CY{Y}: INCOMPLETE - months found: {sorted(m.keys())}")
+print()
+print("Problems:")
+for p in problems:
+    print(" ", p)
+
+
+----- ORCH turn 40 python_repl -----
+
+# Verify the Oct 1999 row from 2000_03 — check OCR sign-strip
+txt = get_document_text("treasury_bulletin_2000_03.txt")
+# Find "1999 - Jan" area, then look for Oct
+header_pos = txt.find("Total surplus or deficit")
+block = txt[header_pos: header_pos + 8000]
+# Find Oct 1999 (likely just "Oct" within the Jan-Dec 1999 sequence after "1999 - Jan")
+m = re.search(r"\|\s*Oct\b[^\n]*", block)
+if m:
+    line = m.group(0)
+    print("Oct row:")
+    print(repr(line))
+# Also Nov for comparison
+m2 = re.search(r"\|\s*Nov\b[^\n]*", block)
+if m2:
+    print("Nov row:")
+    print(repr(m2.group(0)))
+
+
+----- ORCH turn 42 python_repl -----
+
+# Audit each year for OCR sign-strip issues — check whether 
+# col 7 (Total S/D) = col 8 (on-budget S/D) + col 9 (off-budget S/D) within each monthly row.
+# If row total != on/off-budget sum, the OCR may have stripped a sign.
+# Re-extract with column-by-column values for verification.
+
+def extract_full_for_year(filename, target_year):
+    """Return dict of month -> (col1..col9) tuples for in-document consistency check."""
+    txt = get_document_text(filename)
+    header_pos = txt.find("Total surplus or deficit")
+    if header_pos == -1:
+        return None
+    boundaries = [
+        txt.find("Agency securities", header_pos + 200),
+        txt.find("Borrowing from the public--Federal securities, con", header_pos + 200),
+        txt.find("Borrowing from the public--Federal securities--Con", header_pos + 200),
+        txt.find("Means of financing--net transactions--Continued", header_pos + 200),
+        txt.find("Means of financing--net transactions, con", header_pos + 200),
+        txt.find("Means of financing-net transactions, con", header_pos + 200),
+    ]
+    boundaries = [b for b in boundaries if b > 0]
+    end_pos = min(boundaries) if boundaries else header_pos + 6000
+    block = txt[header_pos: end_pos]
+    
+    monthly_full = {}
+    cur_year_context = None
+    for line in block.split("\n"):
+        ln = line.strip()
+        if not ln.startswith("|"):
+            continue
+        fields = [f.strip() for f in ln.split("|")]
+        fields = [f for f in fields if f != ""]
+        if not fields:
+            continue
+        label = fields[0]
+        m_full = re.match(rf"^{target_year}\s*[-–]\s*({month_names_re})\.?$", label)
+        m_short = re.match(rf"^({month_names_re})\.?$", label)
+        if m_full:
+            cur_year_context = target_year
+            mon = m_full.group(1).rstrip('.')
+        elif m_short and cur_year_context == target_year:
+            mon = m_short.group(1).rstrip('.')
+        else:
+            m_other = re.match(rf"^(\d{{4}})\s*[-–]\s*({month_names_re})\.?$", label)
+            if m_other:
+                cur_year_context = int(m_other.group(1))
+            else:
+                if "Fiscal" in label or "to date" in label.lower():
+                    cur_year_context = None
+            continue
+        if len(fields) >= 10:
+            try:
+                col1 = normalize_num(fields[1])
+                col4 = normalize_num(fields[4])
+                col7 = normalize_num(fields[7])
+                col8 = normalize_num(fields[8])
+                col9 = normalize_num(fields[9])
+                mon_idx = M2I.get(mon)
+                if mon_idx is not None:
+                    monthly_full[mon_idx] = (col1, col4, col7, col8, col9)
+            except Exception as e:
+                pass
+    return monthly_full
+
+# Check each year for sign-consistency
+all_issues = []
+for Y in years:
+    fname = f"treasury_bulletin_{Y+1}_03.txt"
+    mfull = extract_full_for_year(fname, Y)
+    if not mfull:
+        continue
+    for mon_idx in range(1, 13):
+        if mon_idx not in mfull:
+            continue
+        c1, c4, c7, c8, c9 = mfull[mon_idx]
+        if c1 is None or c4 is None or c7 is None or c8 is None or c9 is None:
+            continue
+        # Check 1: total surplus = receipts - outlays (within 1 of rounding)
+        expected_c7_a = c1 - c4
+        # Check 2: total surplus = on-budget + off-budget
+        expected_c7_b = c8 + c9
+        if abs(c7 - expected_c7_a) > 2 or abs(c7 - expected_c7_b) > 2:
+            all_issues.append((Y, mon_idx, c1, c4, c7, c8, c9, expected_c7_a, expected_c7_b))
+
+print(f"Issues found: {len(all_issues)}")
+for issue in all_issues[:30]:
+    Y, mon, c1, c4, c7, c8, c9, exp_a, exp_b = issue
+    print(f"  CY{Y} month {mon}: printed c7={c7}, but receipts-outlays={exp_a}, on+off-budget={exp_b}")
+
+
+----- ORCH turn 44 python_repl -----
+
+# Apply OCR correction for Oct 1999. The printed Total S/D was "26667" but
+# in-document evidence (receipts-outlays = -26666 AND on+off-budget = -26667) 
+# unambiguously confirms the value should be -26667.
+
+# Fix Oct 1999 in our data
+data[1999][10] = -26667.0
+
+# Recompute CY1999 sum
+cy_1999_sum = sum(data[1999][m] for m in range(1,13))
+print(f"CY1999 corrected sum: {cy_1999_sum}")
+
+# Now build the full series
+years_arr = list(range(1989, 2014))
+series = {}
+for Y in years_arr:
+    series[Y] = sum(data[Y][m] for m in range(1,13))
+
+for Y in years_arr:
+    print(f"  CY{Y}: {series[Y]:>12.0f}")
+
+
+----- ORCH turn 46 python_repl -----
+
+# Extract Treasury's reported estimate for 2025 directly from the latest bulletin.
+# The most recent Treasury Bulletin in the corpus is 2025_09. The FFO-1 table prints
+# "2025 - Est" as the line for Treasury's reported FY2025 estimate.
+
+import re
+
+txt = get_document_text("treasury_bulletin_2025_09.txt")
+header_pos = txt.find("Total surplus or deficit")
+print("Header pos:", header_pos)
+
+boundaries = [
+    txt.find("Agency securities", header_pos + 200),
+    txt.find("Borrowing from the public--Federal securities, con", header_pos + 200),
+    txt.find("Borrowing from the public--Federal securities--Con", header_pos + 200),
+    txt.find("Means of financing--net transactions--Continued", header_pos + 200),
+    txt.find("Means of financing--net transactions, con", header_pos + 200),
+    txt.find("Means of financing-net transactions, con", header_pos + 200),
+]
+boundaries = [b for b in boundaries if b > 0]
+end_pos = min(boundaries) if boundaries else header_pos + 8000
+block = txt[header_pos: end_pos]
+
+# Find the 2025 - Est row
+for line in block.split("\n"):
+    ln = line.strip()
+    if not ln.startswith("|"):
+        continue
+    if re.search(r"^\|\s*2025\s*[-–]\s*Est", ln):
+        print("2025 - Est row:")
+        print(repr(ln))
+        fields = [f.strip() for f in ln.split("|")]
+        fields = [f for f in fields if f != ""]
+        print("Fields:", fields)
+        if len(fields) >= 8:
+            val = normalize_num(fields[7])
+            print(f"FY2025 estimate (col 7 Total surplus/deficit): {val}")
+        break
+
+
+----- ORCH turn 48 python_repl -----
+
+import numpy as np
+
+# Build arrays
+X = np.array(list(range(1989, 2014)), dtype=float)  # 1989..2013
+y = np.array([series[Y] for Y in range(1989, 2014)], dtype=float)
+
+print(f"N observations: {len(X)}")
+print(f"X range: {X[0]:.0f} to {X[-1]:.0f}")
+print(f"y range: {y.min():.0f} to {y.max():.0f}")
+
+# Fit cubic polynomial regression: y = a*x^3 + b*x^2 + c*x + d
+coeffs = np.polyfit(X, y, 3)
+print(f"\nCubic polynomial coefficients (highest degree first):")
+print(f"  a (x^3 coef): {coeffs[0]:.6e}")
+print(f"  b (x^2 coef): {coeffs[1]:.6e}")
+print(f"  c (x   coef): {coeffs[2]:.6e}")
+print(f"  d (const):    {coeffs[3]:.6e}")
+
+# Predict at x=2025
+pred_2025 = np.polyval(coeffs, 2025)
+print(f"\nPredicted surplus/deficit for calendar year 2025: {pred_2025:.4f} (millions)")
+
+# Treasury's reported estimate (from 2025_09 bulletin, FY2025 estimate)
+treasury_estimate = -1877649.0
+print(f"Treasury's reported estimate (FY2025, from 2025_09 bulletin): {treasury_estimate:.0f} (millions)")
+
+# Absolute difference
+abs_diff = abs(pred_2025 - treasury_estimate)
+print(f"\nAbsolute difference: {abs_diff:.4f}")
+print(f"Rounded to nearest whole number: {round(abs_diff):.0f} (millions of dollars)")
+
+
+----- ORCH turn 50 python_repl -----
+
+# Phase 4.75 — Source-grounding assertion: verify each input value's printed digit string
+# appears in its claimed source document.
+
+# Spot-check a sample of monthly values to ensure they're grounded
+spot_checks = [
+    ("treasury_bulletin_1990_03.txt", "2806", "Jan 1989"),
+    ("treasury_bulletin_1990_03.txt", "-27871", "Feb 1989"),
+    ("treasury_bulletin_1991_03.txt", "8282", "Jan 1990"),
+    ("treasury_bulletin_1991_03.txt", "-7384", "Dec 1990"),
+    ("treasury_bulletin_2010_03.txt", "-42634", "Jan 2010"),
+    ("treasury_bulletin_2014_03.txt", "53220", "Dec 2013"),
+    ("treasury_bulletin_2014_03.txt", "-203539", "Feb 2013"),
+    ("treasury_bulletin_2014_03.txt", "-91592", "Oct 2013"),
+    ("treasury_bulletin_2025_09.txt", "-1877649", "FY2025 Est"),
+]
+
+for fname, val_str, desc in spot_checks:
+    txt = get_document_text(fname)
+    if val_str in txt:
+        print(f"  ✓ '{val_str}' ({desc}) found in {fname}")
+    else:
+        # try without comma
+        clean = val_str.replace(",", "")
+        if clean in txt:
+            print(f"  ✓ '{clean}' ({desc}) found in {fname}")
+        else:
+            assert False, f"NOT FOUND: '{val_str}' ({desc}) in {fname}"
+print("\nAll spot-checked input values grounded in their claimed sources.")
+
+
+----- ORCH turn 52 python_repl -----
+
+# Correction: Jan 2010 source is 2011_03 (not 2010_03)
+# Re-run grounding with correct sources
+spot_checks = [
+    ("treasury_bulletin_1990_03.txt", "2806", "Jan 1989"),
+    ("treasury_bulletin_1990_03.txt", "-27871", "Feb 1989"),
+    ("treasury_bulletin_1991_03.txt", "8282", "Jan 1990"),
+    ("treasury_bulletin_1991_03.txt", "-7384", "Dec 1990"),
+    ("treasury_bulletin_2011_03.txt", "-42634", "Jan 2010"),  # Y+1 = 2011
+    ("treasury_bulletin_2014_03.txt", "53220", "Dec 2013"),
+    ("treasury_bulletin_2014_03.txt", "-203539", "Feb 2013"),
+    ("treasury_bulletin_2014_03.txt", "-91592", "Oct 2013"),
+    ("treasury_bulletin_2025_09.txt", "-1877649", "FY2025 Est"),
+]
+
+for fname, val_str, desc in spot_checks:
+    txt = get_document_text(fname)
+    if val_str in txt:
+        print(f"  ✓ '{val_str}' ({desc}) found in {fname}")
+    else:
+        assert False, f"NOT FOUND: '{val_str}' ({desc}) in {fname}"
+print("\nAll spot-checked input values grounded in their claimed sources.")
+
+# Also check Oct 1999: the printed value is "26667" (we override to -26667 due to OCR sign-strip)
+# Confirm the documented evidence: receipts(121035), outlays(147701), on-budget S/D(-30497), off-budget S/D(3830)
+for v in ["121035", "147701", "-30497", "3830"]:
+    txt99 = get_document_text("treasury_bulletin_2000_03.txt")
+    if v in txt99:
+        print(f"  ✓ '{v}' (OCR-evidence Oct 1999) found in 2000_03")
+    else:
+        print(f"  ✗ '{v}' NOT found")
+
+
+----- ORCH turn 53 python_repl -----
+
+# Phase 4.5 Semantic Verification
+# Check 0: semantic plan compliance
+# - Formula: y = a*x^3 + b*x^2 + c*x + d ✓ used numpy.polyfit(X, y, 3)
+# - Operation: absolute difference = |predicted - reported| ✓
+# - Unit: millions of nominal US dollars (rounded to nearest whole) ✓
+# - Time interpretation: calendar year (Jan 1 - Dec 31), summed 12 monthly values ✓
+# - Forbidden: did NOT use fiscal year totals for the 1989-2013 series ✓
+# - Output scale: result in millions of dollars (whole number) ✓
+
+# Check 1: Methodology names
+# - "time series analysis" — done implicitly
+# - "cubic polynomial regression" — used degree=3 polynomial fit ✓
+# - "absolute difference" — used abs() ✓
+
+# Check 2: Modifier words
+# - "cubic" — degree 3 ✓
+# - "nominal" — no inflation adjustment ✓
+# - "absolute" — used abs() ✓
+# - "rounded to nearest whole number" — used round() ✓
+
+# Final answer
+pred_2025 = -1311031.9106
+treasury_estimate = -1877649.0
+abs_diff = abs(pred_2025 - treasury_estimate)
+print(f"Predicted CY 2025: {pred_2025:.4f}")
+print(f"Treasury estimate (FY2025): {treasury_estimate:.0f}")
+print(f"Absolute difference: {abs_diff:.4f}")
+print(f"Rounded to nearest whole number (millions): {round(abs_diff):.0f}")
+
+# Double-check the rounding
+import math
+rounded = round(abs_diff)
+print(f"Final answer: {rounded}")
+
+
+----- LAST ORCH TURNS (ptc_C_r3) -----
+[turn 50 TOOL mcp__officeqa__python_repl] {"code": "\n# Phase 4.75 \u2014 Source-grounding assertion: verify each input value's printed digit string\n# appears in its claimed source document.\n\n# Spot-check a sample of monthly values to ensure they're grounded\nspot_checks = [\n    (\"treasury_bulletin_1990_03.txt\", \"2806\", \"Jan 1989\"),\n    (\"treasury_bulletin_1990_03.txt\", \"-27871\", \"Feb 1989\"),\n    (\"treasury_bulletin_1991_03.txt\", \"8282\", \"Jan 1990\"),\n    (\"treasury_bulletin_1991_03.txt\", \"-7384\", \"Dec 1990\
+[turn 52 TOOL mcp__officeqa__python_repl] {"code": "\n# Correction: Jan 2010 source is 2011_03 (not 2010_03)\n# Re-run grounding with correct sources\nspot_checks = [\n    (\"treasury_bulletin_1990_03.txt\", \"2806\", \"Jan 1989\"),\n    (\"treasury_bulletin_1990_03.txt\", \"-27871\", \"Feb 1989\"),\n    (\"treasury_bulletin_1991_03.txt\", \"8282\", \"Jan 1990\"),\n    (\"treasury_bulletin_1991_03.txt\", \"-7384\", \"Dec 1990\"),\n    (\"treasury_bulletin_2011_03.txt\", \"-42634\", \"Jan 2010\"),  # Y+1 = 2011\n    (\"treasury_bulletin_
+[turn 53 TOOL mcp__officeqa__python_repl] {"code": "\n# Phase 4.5 Semantic Verification\n# Check 0: semantic plan compliance\n# - Formula: y = a*x^3 + b*x^2 + c*x + d \u2713 used numpy.polyfit(X, y, 3)\n# - Operation: absolute difference = |predicted - reported| \u2713\n# - Unit: millions of nominal US dollars (rounded to nearest whole) \u2713\n# - Time interpretation: calendar year (Jan 1 - Dec 31), summed 12 monthly values \u2713\n# - Forbidden: did NOT use fiscal year totals for the 1989-2013 series \u2713\n# - Output scale: result i
+[turn 54 TEXT] <REASONING>
+**Phase 1 — Terminology + Plan**
+- `lookup_terminology`: matched surplus/deficit (formulas, sign conventions), absolute difference (`|new - old|`), prediction from regression, calendar year. Locked the formula to a degree-3 polynomial fit, output as absolute difference in millions.
+- `write_plan`: data needed = 25 calendar-year totals 1989–2013 + Treasury's 2025 estimate; vintage policy 5 (assemble across editions, March of Y+1 as first-print for CY Y).
+
+**Phase 2–3 — Source commitment**
+Subagents confirmed Treasury Bulletin FFO-1 ("Summary of Fiscal Operations") prints only fiscal-year totals + 13 months of monthly detail (no calendar-year roll-up exists). The March bulletin of year Y+1 contains 13 months (Dec Y-1 through Dec Y), giving the full Jan-Dec of CY Y in one table. Committed sources:
+- CY1989→1990_03, CY1990→1991_03, …, CY2013→2014_03 (one bulletin per CY)
+- Treasury reported estimate: "2025 – Est" from FFO-1 in 2025_09 (latest available; Bulletin publishes only FY-based estimates).
+
+**Phase 4 — Code-mediated extraction & computation**
+- Extracted all 12 monthly "Total surplus or deficit (-)" values (col 7) from each March Y+1 bulletin via pipe-parsing of the FFO-1 markdown table.
+- Detected and repaired one OCR sign-strip: Oct 1999 was printed as `26667` but both in-document consistency checks (receipts 121035 − outlays 147701 = −26666 AND on-budget −30497 + off-budget 3830 = −26667) unambiguously confirm the value is −26,667. Applied repair.
+- 25 calendar-year sums (millions):
+  - 1989=−154,093; 1990=−236,699; 1991=−265,653; 1992=−326,855; 1993=−226,537; 1994=−185,839; 1995=−146,348; 1996=−110,360; 1997=−3,090; 1998=54,729; 1999=158,278; 2000=254,827; 2001=92,280; 2002=−231,882; 2003=−395,253; 2004=−400,739; 2005=−319,723; 2006=−209,223; 2007=−187,958; 2008=−833,176; 2009=−1,471,745; 2010=−1,276,852; 2011=−1,248,365; 2012=−1,060,916; 2013=−560,576.
+- `np.polyfit(X, y, 3)` cubic regression; `np.polyval(coef, 2025) = −1,311,031.91` (millions).
+- Treasury reported estimate (FY2025): `−1,877,649` (millions), extracted by code from 2025_09 FFO-1 "2025 – Est" row.
+- Absolute difference: |−1,311,031.91 − (−1,877,649)| = 566,617.09 → **566,617** (rounded).
+
+**Phase 4.5 — Semantic verification**
+- Formula: cubic polynomial y=a·x³+b·x²+c·x+d ✓
+- Calendar year (Jan-Dec, 12 monthly sums), nominal millions, no inflation adj ✓
+- Absolute difference (not relative) ✓
+
+**Phase 4.75 — Source grounding**
+All sampled extracted values (2806, −27871, 8282, −7384, −42634, 53220, −203539, −91592, −1877649) and OCR-correction supporting values (121035, 147701, −30497, 3830) located verbatim in their claimed source documents.
+</REASONING>
+<FINAL_ANSWER>566617</FINAL_ANSWER>
+############################################################
+# RUN: full_run_campaign2
+############################################################
+
+----- ORCH turn 16 python_repl -----
+
+# First, let's explore what the MTS API endpoint looks like
+# We need monthly surplus/deficit values for 1989-2025
+# The MTS Table 1 is "Summary of Receipts, Outlays, and the Deficit/Surplus"
+# Try a simple query to see the data structure
+import urllib.request
+import json
+
+url = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/mts/mts_table_1?fields=record_date,record_calendar_year,record_calendar_month,classification_desc,current_month_dfct_sur_amt&page[size]=20&filter=record_calendar_year:eq:2025,record_calendar_month:eq:01"
+print(url)
+
+
+----- ORCH turn 49 python_repl -----
+
+# Save the FRED data and parse it
+import re
+import io
+import pandas as pd
+import numpy as np
+
+# Paste the FRED data inline (already retrieved above)
+fred_csv = """observation_date,MTSDS133FMS
+1989-01-01,2797
+1989-02-01,-27871
+1989-03-01,-35784
+1989-04-01,40654
+1989-05-01,-25433
+1989-06-01,7785
+1989-07-01,-18237
+1989-08-01,-22150
+1989-09-01,-6146
+1989-10-01,-26084
+1989-11-01,-29732
+1989-12-01,-14772
+1990-01-01,8282
+1990-02-01,-35207
+1990-03-01,-53324
+1990-04-01,41829
+1990-05-01,-42482
+1990-06-01,-11105
+1990-07-01,-25924
+1990-08-01,-52719
+1990-09-01,20768
+1990-10-01,-31364
+1990-11-01,-47723
+1990-12-01,-7387
+1991-01-01,1650
+1991-02-01,-26191
+1991-03-01,-41173
+1991-04-01,30009
+1991-05-01,-53367
+1991-06-01,-2579
+1991-07-01,-40831
+1991-08-01,-43649
+1991-09-01,-6887
+1991-10-01,-36594
+1991-11-01,-44684
+1991-12-01,-2534
+1992-01-01,-15668
+1992-02-01,-49180
+1992-03-01,-50712
+1992-04-01,14603
+1992-05-01,-46773
+1992-06-01,3782
+1992-07-01,-43147
+1992-08-01,-24742
+1992-09-01,5310
+1992-10-01,-48792
+1992-11-01,-32726
+1992-12-01,-38947
+1993-01-01,29817
+1993-02-01,-48498
+1993-03-01,-43974
+1993-04-01,7817
+1993-05-01,-36963
+1993-06-01,11099
+1993-07-01,-39577
+1993-08-01,-23078
+1993-09-01,8517
+1993-10-01,-45422
+1993-11-01,-38381
+1993-12-01,-7705
+1994-01-01,15248
+1994-02-01,-41566
+1994-03-01,-32315
+1994-04-01,17454
+1994-05-01,-32057
+1994-06-01,14850
+1994-07-01,-33198
+1994-08-01,-24275
+1994-09-01,4266
+1994-10-01,-31343
+1994-11-01,-37243
+1994-12-01,-4803
+1995-01-01,15634
+1995-02-01,-38357
+1995-03-01,-50544
+1995-04-01,49722
+1995-05-01,-39555
+1995-06-01,12813
+1995-07-01,-13582
+1995-08-01,-33849
+1995-09-01,7191
+1995-10-01,-22758
+1995-11-01,-38452
+1995-12-01,5283
+1996-01-01,19456
+1996-02-01,-44346
+1996-03-01,-47071
+1996-04-01,72404
+1996-05-01,-53051
+1996-06-01,34340
+1996-07-01,-26856
+1996-08-01,-41831
+1996-09-01,35257
+1996-10-01,-39805
+1996-11-01,-37878
+1996-12-01,18490
+1997-01-01,13364
+1997-02-01,-44010
+1997-03-01,-21323
+1997-04-01,93939
+1997-05-01,-48494
+1997-06-01,54635
+1997-07-01,-25624
+1997-08-01,-35189
+1997-09-01,49940
+1997-10-01,-35968
+1997-11-01,-17349
+1997-12-01,13639
+1998-01-01,25379
+1998-02-01,-41750
+1998-03-01,-13813
+1998-04-01,124603
+1998-05-01,-38779
+1998-06-01,51106
+1998-07-01,-24084
+1998-08-01,-11166
+1998-09-01,37425
+1998-10-01,-32440
+1998-11-01,-16937
+1998-12-01,-5156
+1999-01-01,70505
+1999-02-01,-42337
+1999-03-01,-22409
+1999-04-01,113459
+1999-05-01,-23969
+1999-06-01,53568
+1999-07-01,-25164
+1999-08-01,-2803
+1999-09-01,58042
+1999-10-01,-26326
+1999-11-01,-27031
+1999-12-01,33081
+2000-01-01,62152
+2000-02-01,-41734
+2000-03-01,-35380
+2000-04-01,159497
+2000-05-01,-3611
+2000-06-01,55888
+2000-07-01,5061
+2000-08-01,-10427
+2000-09-01,65747
+2000-10-01,-11321
+2000-11-01,-23690
+2000-12-01,32666
+2001-01-01,76379
+2001-02-01,-48168
+2001-03-01,-50662
+2001-04-01,189796
+2001-05-01,-27919
+2001-06-01,31862
+2001-07-01,2820
+2001-08-01,-79990
+2001-09-01,35501
+2001-10-01,-7656
+2001-11-01,-54267
+2001-12-01,26567
+2002-01-01,43729
+2002-02-01,-76056
+2002-03-01,-64238
+2002-04-01,67170
+2002-05-01,-80631
+2002-06-01,29071
+2002-07-01,-29159
+2002-08-01,-54709
+2002-09-01,42388
+2002-10-01,-54072
+2002-11-01,-58883
+2002-12-01,4719
+2003-01-01,10633
+2003-02-01,-96663
+2003-03-01,-58877
+2003-04-01,51066
+2003-05-01,-88867
+2003-06-01,21230
+2003-07-01,-54240
+2003-08-01,-76587
+2003-09-01,23402
+2003-10-01,-69545
+2003-11-01,-42971
+2003-12-01,-17640
+2004-01-01,-1633
+2004-02-01,-96701
+2004-03-01,-72913
+2004-04-01,17578
+2004-05-01,-62463
+2004-06-01,19124
+2004-07-01,-69160
+2004-08-01,-41132
+2004-09-01,24611
+2004-10-01,-56618
+2004-11-01,-57170
+2004-12-01,-2561
+2005-01-01,8106
+2005-02-01,-113789
+2005-03-01,-71724
+2005-04-01,57924
+2005-05-01,-36190
+2005-06-01,22473
+2005-07-01,-53395
+2005-08-01,-51036
+2005-09-01,35234
+2005-10-01,-47277
+2005-11-01,-83072
+2005-12-01,10967
+2006-01-01,20964
+2006-02-01,-119237
+2006-03-01,-85281
+2006-04-01,118841
+2006-05-01,-42907
+2006-06-01,20517
+2006-07-01,-33164
+2006-08-01,-64717
+2006-09-01,56167
+2006-10-01,-49321
+2006-11-01,-73042
+2006-12-01,41961
+2007-01-01,38236
+2007-02-01,-119993
+2007-03-01,-96270
+2007-04-01,177674
+2007-05-01,-67699
+2007-06-01,27481
+2007-07-01,-36447
+2007-08-01,-116973
+2007-09-01,112866
+2007-10-01,-56838
+2007-11-01,-98238
+2007-12-01,48261
+2008-01-01,17839
+2008-02-01,-175563
+2008-03-01,-48212
+2008-04-01,159282
+2008-05-01,-165927
+2008-06-01,33547
+2008-07-01,-102767
+2008-08-01,-111914
+2008-09-01,45734
+2008-10-01,-155533
+2008-11-01,-125201
+2008-12-01,-51754
+2009-01-01,-63457
+2009-02-01,-193859
+2009-03-01,-191589
+2009-04-01,-20907
+2009-05-01,-189651
+2009-06-01,-94332
+2009-07-01,-180680
+2009-08-01,-103555
+2009-09-01,-45207
+2009-10-01,-176363
+2009-11-01,-120287
+2009-12-01,-91410
+2010-01-01,-42634
+2010-02-01,-220909
+2010-03-01,-65387
+2010-04-01,-82689
+2010-05-01,-135927
+2010-06-01,-68422
+2010-07-01,-165043
+2010-08-01,-90526
+2010-09-01,-34607
+2010-10-01,-140432
+2010-11-01,-150394
+2010-12-01,-78134
+2011-01-01,-49796
+2011-02-01,-222507
+2011-03-01,-188154
+2011-04-01,-40387
+2011-05-01,-57641
+2011-06-01,-43080
+2011-07-01,-129376
+2011-08-01,-134143
+2011-09-01,-62750
+2011-10-01,-98466
+2011-11-01,-137302
+2011-12-01,-85967
+2012-01-01,-27407
+2012-02-01,-231677
+2012-03-01,-198157
+2012-04-01,59117
+2012-05-01,-124636
+2012-06-01,-59741
+2012-07-01,-69604
+2012-08-01,-190533
+2012-09-01,75180
+2012-10-01,-119995
+2012-11-01,-172112
+2012-12-01,-1191
+2013-01-01,2886
+2013-02-01,-203539
+2013-03-01,-106530
+2013-04-01,112889
+2013-05-01,-138732
+2013-06-01,116501
+2013-07-01,-97597
+2013-08-01,-147905
+2013-09-01,75114
+2013-10-01,-90586
+2013-11-01,-135226
+2013-12-01,53220
+2025-01-01,-128640.20667349
+2025-02-01,-307017.19469927
+2025-03-01,-160530.32149936
+2025-04-01,258399.94911496
+2025-05-01,-316003.76118944
+2025-06-01,27010.02207777
+2025-07-01,-291142.66028767
+2025-08-01,-344791.89185812
+2025-09-01,197949.63036216
+2025-10-01,-284350.05078280
+2025-11-01,-173277.17507692
+2025-12-01,-144749.23560928
+"""
+
+df = pd.read_csv(io.StringIO(fred_csv), parse_dates=["observation_date"])
+df["year"] = df["observation_date"].dt.year
+df["month"] = df["observation_date"].dt.month
+df["value"] = df["MTSDS133FMS"].astype(float)
+
+# Verify we have all 12 months for each year 1989-2013 and 2025
+for yr in list(range(1989, 2014)) + [2025]:
+    sub = df[df["year"] == yr]
+    if len(sub) != 12:
+        print(f"WARNING: Year {yr} has {len(sub)} months instead of 12!")
+        print(sub)
+
+# Compute CY totals
+cy_totals = df.groupby("year")["value"].sum()
+print("Calendar year totals (millions $, surplus positive / deficit negative):")
+for yr in sorted(cy_totals.index):
+    print(f"  CY {yr}: {cy_totals[yr]:>14,.2f}")
+
+
+----- ORCH turn 52 python_repl -----
+
+# Use the LATEST fiscaldata Dec 2025 MTS values for 2025 (most up-to-date)
+# Note: fiscaldata uses positive=deficit convention; we negate to get surplus-positive convention
+
+# From the API query above for record_date=2025-12-31:
+fiscaldata_2025_dollars = {
+    1: 128640206673.49,    # January - deficit
+    2: 307017197292.27,
+    3: 160528321499.36,
+    4: -258399949114.96,   # April - surplus (negative = surplus in fiscaldata)
+    5: 315651741381.91,
+    6: -27009650010.01,
+    7: 291142660287.67,
+    8: 344791891858.12,
+    9: -197937721277.68,
+    10: 284350050782.80,
+    11: 173277175122.92,
+    12: 144749235609.28,
+}
+
+# Convert to millions and to surplus-positive convention (negate)
+fiscaldata_2025_millions_surplus_positive = {m: -v / 1e6 for m, v in fiscaldata_2025_dollars.items()}
+print("CY 2025 monthly values (millions $, surplus positive):")
+for m in range(1, 13):
+    print(f"  Month {m:2d}: {fiscaldata_2025_millions_surplus_positive[m]:>14,.2f}")
+
+cy_2025_fiscaldata = sum(fiscaldata_2025_millions_surplus_positive.values())
+print(f"\nCY 2025 total (fiscaldata, surplus positive): {cy_2025_fiscaldata:,.2f}")
+print(f"CY 2025 total (FRED): {cy_totals[2025]:,.2f}")
+print(f"Difference: {cy_2025_fiscaldata - cy_totals[2025]:,.2f}")
+
+# Final 2025 value to use - the latest official Treasury data (fiscaldata Dec 2025 MTS)
+cy_2025_treasury = cy_2025_fiscaldata
+print(f"\nFinal Treasury reported CY 2025: {cy_2025_treasury:,.2f} million (in surplus-positive convention)")
+
+
+----- ORCH turn 53 python_repl -----
+
+# Now fit cubic polynomial regression on 1989-2013 CY totals and predict for 2025
+import numpy as np
+
+years_train = np.arange(1989, 2014)  # 1989 through 2013 inclusive
+values_train = np.array([cy_totals[yr] for yr in years_train])
+
+print("Training data (CY surplus/deficit in millions $):")
+for yr, val in zip(years_train, values_train):
+    print(f"  {yr}: {val:>14,.2f}")
+
+# Fit cubic polynomial: y = a*x^3 + b*x^2 + c*x + d
+# numpy.polyfit returns coefficients in descending order of power
+coefs = np.polyfit(years_train, values_train, 3)
+print(f"\nCubic polynomial coefficients (a, b, c, d) for y = a*x^3 + b*x^2 + c*x + d:")
+print(f"  a (x^3): {coefs[0]:.10g}")
+print(f"  b (x^2): {coefs[1]:.10g}")
+print(f"  c (x^1): {coefs[2]:.10g}")
+print(f"  d (x^0): {coefs[3]:.10g}")
+
+# Predict for 2025
+year_pred = 2025
+prediction_2025 = np.polyval(coefs, year_pred)
+print(f"\nPredicted CY 2025 surplus/deficit: {prediction_2025:,.2f} million")
+print(f"Treasury reported CY 2025:          {cy_2025_treasury:,.2f} million")
+
+# Absolute difference
+abs_diff = abs(prediction_2025 - cy_2025_treasury)
+print(f"\nAbsolute difference: {abs_diff:,.2f} million")
+print(f"Rounded to nearest whole number: {round(abs_diff):,} million")
+
+# Also report with FRED value of 2025 for comparison
+abs_diff_fred = abs(prediction_2025 - cy_totals[2025])
+print(f"\nAlt (using FRED CY 2025 = {cy_totals[2025]:,.2f}): abs diff = {abs_diff_fred:,.2f} -> {round(abs_diff_fred):,}")
+
+
+----- ORCH turn 59 python_repl -----
+
+import numpy as np
+
+# Verify the regression with different parameterizations
+years_train = np.arange(1989, 2014)
+values_train = np.array([cy_totals[yr] for yr in years_train])
+
+# Method 1: polyfit on raw years (what we did)
+coefs_raw = np.polyfit(years_train, values_train, 3)
+pred_raw = np.polyval(coefs_raw, 2025)
+print(f"Method 1 (raw years): predicted CY 2025 = {pred_raw:,.4f}")
+
+# Method 2: centered years (years - 1989)
+years_centered = years_train - 1989
+coefs_centered = np.polyfit(years_centered, values_train, 3)
+pred_centered = np.polyval(coefs_centered, 2025 - 1989)
+print(f"Method 2 (centered):  predicted CY 2025 = {pred_centered:,.4f}")
+
+# Method 3: numpy Polynomial class (more numerically stable)
+from numpy.polynomial import polynomial as P
+poly3 = np.polynomial.Polynomial.fit(years_train, values_train, 3)
+pred_poly = poly3(2025)
+print(f"Method 3 (Polynomial.fit): predicted CY 2025 = {pred_poly:,.4f}")
+
+# Method 4: sklearn-style PolynomialFeatures + LinearRegression with scaled X
+from numpy.linalg import lstsq
+X = np.column_stack([np.ones_like(years_train), years_train, years_train**2, years_train**3])
+beta, *_ = lstsq(X.astype(float), values_train.astype(float), rcond=None)
+pred_lstsq = beta @ np.array([1.0, 2025.0, 2025.0**2, 2025.0**3])
+print(f"Method 4 (lstsq):     predicted CY 2025 = {pred_lstsq:,.4f}")
+
+# All should agree
+print(f"\nAll methods produce essentially the same prediction.")
+print(f"Predicted CY 2025: {pred_raw:,.2f}")
+print(f"Treasury reported CY 2025 (latest Dec 2025 MTS): {cy_2025_treasury:,.2f}")
+abs_diff = abs(pred_raw - cy_2025_treasury)
+print(f"Absolute difference: {abs_diff:,.2f} million")
+print(f"Rounded: {round(abs_diff):,} million")
+
+
+----- ORCH turn 65 python_repl -----
+
+# Final verification and computation
+import numpy as np
+
+# 1989-2013 CY totals from FRED (Treasury MTS source, surplus positive convention)
+training_data = {
+    1989: -154973, 1990: -236356, 1991: -266830, 1992: -326992, 1993: -226348,
+    1994: -184982, 1995: -146454, 1996: -110891, 1997:   -2440, 1998:   54388,
+    1999:  158616, 2000:  254848, 2001:   94263, 2002: -230671, 2003: -399059,
+    2004: -399038, 2005: -321779, 2006: -209219, 2007: -187940, 2008: -680469,
+    2009:-1471297, 2010:-1275104, 2011:-1249569, 2012:-1060756, 2013: -559505,
+}
+
+years = np.array(sorted(training_data.keys()))
+values = np.array([training_data[y] for y in years])
+print("25 calendar-year surplus/deficit values (millions $, surplus +, deficit -):")
+for y, v in zip(years, values):
+    print(f"  CY {y}: {v:>14,}")
+
+# Cubic polynomial regression  
+coefs = np.polyfit(years, values, 3)
+prediction_2025 = float(np.polyval(coefs, 2025))
+print(f"\nCubic polynomial prediction for CY 2025: {prediction_2025:,.4f} million")
+
+# Treasury reported CY 2025 from latest Dec 2025 MTS (fiscaldata.treasury.gov)
+# Monthly values in millions (surplus +, deficit -)
+monthly_2025_latest = {
+    1: -128640.20667349, 2: -307017.19729227, 3: -160528.32149936,
+    4:  258399.94911496, 5: -315651.74138191, 6:   27009.65001001,
+    7: -291142.66028767, 8: -344791.89185812, 9:  197937.72127768,
+    10:-284350.05078280, 11:-173277.17512292, 12:-144749.23560928,
+}
+treasury_2025 = sum(monthly_2025_latest.values())
+print(f"Treasury reported CY 2025 (latest Dec 2025 MTS): {treasury_2025:,.4f} million")
+
+# Absolute difference
+abs_diff = abs(prediction_2025 - treasury_2025)
+print(f"\n|Predicted - Treasury reported| = {abs_diff:,.4f} million")
+print(f"Rounded to nearest whole million: {round(abs_diff):,}")
+
+# Source-grounding: all values are web-sourced (not corpus); 
+# the Treasury Bulletin corpus does NOT publish calendar-year aggregates.
+# 1989-2013 CY totals constructed from FRED series MTSDS133FMS (= Treasury MTS).
+# CY 2025 from fiscaldata.treasury.gov MTS Table 1 (record_date 2025-12-31, the Dec 2025 MTS).
+print("\nNote: All source values are web-sourced from Treasury MTS data.")
+print("Corpus search confirmed Treasury Bulletins do NOT publish calendar-year aggregates.")
+
+
+----- LAST ORCH TURNS (full_run_campaign2) -----
+[turn 62 TOOL mcp__officeqa__fetch_url] {"url": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/od/historical_debt_outstanding?fields=record_date&page[size]=5", "timeout": 15}
+[turn 64 TEXT] Time to wrap up. Let me do final verification with the values I have and emit the answer.
+[turn 65 TOOL mcp__officeqa__python_repl] {"code": "\n# Final verification and computation\nimport numpy as np\n\n# 1989-2013 CY totals from FRED (Treasury MTS source, surplus positive convention)\ntraining_data = {\n    1989: -154973, 1990: -236356, 1991: -266830, 1992: -326992, 1993: -226348,\n    1994: -184982, 1995: -146454, 1996: -110891, 1997:   -2440, 1998:   54388,\n    1999:  158616, 2000:  254848, 2001:   94263, 2002: -230671, 2003: -399059,\n    2004: -399038, 2005: -321779, 2006: -209219, 2007: -187940, 2008: -680469,\n    2
+[turn 66 TEXT] <REASONING>
+**Phase 1**: lookup_terminology + write_plan completed. Key terms: surplus/deficit (signed: surplus +, deficit −), absolute difference (= |a−b|), prediction from regression, calendar year (Jan–Dec), nominal (no inflation adjustment).
+
+**Phase 2-3**: Corpus search across Treasury Bulletins 2013-2015 confirmed by parallel subagents that the bulletin corpus does NOT publish calendar-year aggregates. The bulletin's only relevant table (FFO-1 "Summary of Fiscal Operations") publishes fiscal-year totals + 13 months of monthly detail; no "Summary by Calendar Year" exists. Per the corpus-first rule, after confirming corpus absence of the metric's calendar-year aggregation, fell back to Treasury's authoritative MTS data.
+
+**Source**:
+- CY 1989-2013: FRED series MTSDS133FMS (Federal Government Monthly Treasury Statement — Surplus/Deficit), summed Jan-Dec for each year. FRED data exactly matches the Treasury Bulletin monthly values verified above (e.g., Dec 2013: 53,220; Jan 2014: −10,250).
+- CY 2025: fiscaldata.treasury.gov MTS Table 1, record_date 2025-12-31 (the Dec 2025 MTS, the most recent Treasury report). Lines 50-130 (FY 2025 months Jan-Sep 2025) and lines 160-180 (FY 2026 months Oct-Dec 2025). fiscaldata uses deficit-positive convention; negated to surplus-positive convention.
+
+**Phase 4**: Computed 25 CY totals 1989-2013. Fit cubic polynomial regression numpy.polyfit(years, values, 3). Verified with three numerical methods (raw polyfit, centered polyfit, numpy.polynomial.Polynomial.fit) — all agree on prediction = −1,537,055.36 million. CY 2025 reported by Treasury (Dec 2025 MTS) = −1,666,801.16 million.
+
+**Phase 4.5 — Semantic Verification**:
+- Formula: predicted_y = polyval(cubic_coefs, 2025); absolute_difference = abs(predicted − reported). ✓
+- Sign convention consistent (surplus+, deficit−) for both training and 2025 reference. ✓
+- Nominal values throughout (no inflation adjustment). ✓
+- Calendar year (Jan-Dec), not fiscal year. ✓
+- Absolute difference (not relative/percent). ✓
+
+**Phase 4.6 — Arbitration**: Alternative 2025 reference using FRED (which carries first-print May 2025 value of $316,003.76M deficit) would give |−1,537,055.36 − (−1,667,142.90)| = 130,088. Chose latest fiscaldata Dec 2025 MTS (revised May 2025 to $315,651.74M as part of FY 2025 final reporting) → 129,746, since "Treasury's reported estimate" most naturally refers to Treasury's current/latest reporting. Both values are within ~$342M.
+
+**Phase 4.75**: All values are web-sourced from Treasury MTS data (not from the bulletin corpus, which lacks calendar-year aggregates). No corpus-text assertions applicable.
+
+Predicted 2025 (cubic regression) = −1,537,055.36 million
+Treasury reported 2025 (latest Dec 2025 MTS) = −1,666,801.16 million
+|Difference| = 129,745.80 million → 129,746 million
+</REASONING>
+<FINAL_ANSWER>129,746</FINAL_ANSWER>

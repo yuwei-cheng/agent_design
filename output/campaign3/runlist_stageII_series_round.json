@@ -1,0 +1,44 @@
+{
+  "all_uids": [
+    "UID0001",
+    "UID0003",
+    "UID0140",
+    "UID0100",
+    "UID0111",
+    "UID0109",
+    "UID0022",
+    "UID0103",
+    "UID0205",
+    "UID0204",
+    "UID0102",
+    "UID0077",
+    "UID0182",
+    "UID0123",
+    "UID0221",
+    "UID0148",
+    "UID0101",
+    "UID0017"
+  ],
+  "fix_uids": ["UID0140", "UID0100"],
+  "fix_repeats": 3,
+  "smoke_uids": ["UID0001", "UID0003"],
+  "control_uids_r_series": [
+    "UID0111", "UID0109", "UID0022", "UID0103", "UID0205",
+    "UID0204", "UID0003", "UID0102", "UID0077", "UID0182"
+  ],
+  "control_uids_r_round": [
+    "UID0123", "UID0221", "UID0148", "UID0101", "UID0017",
+    "UID0102", "UID0103", "UID0022", "UID0111"
+  ],
+  "shared_controls_attribution": "If UID0102/UID0103/UID0022/UID0111 break, trace-diff (output/campaign2/regression_diagnosis_workflow.js) to find which dictionary entry was cited: time_period.reported_per_year_series or rule-7 vintage citation -> revert R-SERIES (Edits B1/B2); operation.rounding_instruction_precedence citation -> revert R-ROUND (Edits C1/C2).",
+  "purpose": "Stage II validation for the R-SERIES-1 + R-ROUND bundle. Fix checks: UID0140 x3 expecting 907654 (R-SERIES); UID0100 x3 expecting [2.806, 0.030, 8.706] (bundle: 2.806 attributes to R-ROUND, 8.706 attributes to R-SERIES June-anchor sourcing FY2008=6345 from 2009_06). Controls: vintage/series questions (R-SERIES surface) + rounding-format questions (R-ROUND surface). Gate: both fixes >=2/3 AND 0 systematic control breaks. UID0077 is the CY/FY inversion control; UID0123 is the highest-consequence rounding misclassification control.",
+  "expected": {
+    "UID0140": "907654",
+    "UID0100": "[2.806, 0.030, 8.706]",
+    "UID0077": "must stay 4.61 (CY monthly sums; the amended 'reported' gate must keep the entry inapplicable)",
+    "UID0123": "must stay [34.4, 0.391] (NOT 34.410 - per-item precisions, no global sentence)",
+    "UID0022": "must stay [273.28, 54244, 56703] (three per-item precisions, no global)",
+    "UID0182": "already wrong on 4.8 baseline - watch only, cannot count as a break",
+    "UID0204": "already wrong on 4.8 baseline - watch only, cannot count as a break"
+  }
+}
