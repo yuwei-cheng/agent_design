@@ -1,5 +1,0 @@
-Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 2 | Concurrency: 2
-[1/2] UID0003 ✓  gt='44,463'              pred='44,463'            
-[2/2] UID0001 ✓  gt='2,602'               pred='2602'              
-
-Done. 2/2 correct. Results written to output/campaign3/stage2_smoke_r1.jsonl

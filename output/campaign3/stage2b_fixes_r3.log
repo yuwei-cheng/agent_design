@@ -1,6 +1,0 @@
-Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 3 | Concurrency: 3
-[1/3] UID0093 ✓  gt='90.83'               pred='90.83'             
-[2/3] UID0124 ✓  gt='[7.1, 82]'           pred='[7.1, 82]'         
-[3/3] UID0059 ✓  gt='108.01%'             pred='108.01'            
-
-Done. 3/3 correct. Results written to output/campaign3/stage2b_fixes_r3.jsonl

@@ -1,7 +1,0 @@
-Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 4 | Concurrency: 4
-[1/4] UID0196 ✓  gt='−156.11'             pred='-156.11'           
-[2/4] UID0183 ✓  gt='0.3267'              pred='0.3267'            
-[3/4] UID0177 ✓  gt='236.7'               pred='236.7'             
-[4/4] UID0205 ✓  gt='0.98'                pred='0.98'              
-
-Done. 4/4 correct. Results written to output/campaign3/stage1_controls_r1.jsonl

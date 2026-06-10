@@ -1,7 +1,0 @@
-{
-  "n_templates": 18,
-  "n_instances": 54,
-  "n_agreed": 54,
-  "n_accepted": 52,
-  "generation_method": "2-of-2 independent GT verification + QC gate"
-}
