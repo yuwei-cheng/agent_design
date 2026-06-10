@@ -15,6 +15,7 @@ import asyncio
 import concurrent.futures
 import datetime
 import json
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -79,6 +80,21 @@ _WEB_AGENT_TOOLS = ["WebSearch", "WebFetch", f"mcp__{_MCP_SERVER_NAME}__fetch_ur
 
 _SUBAGENT_TIMEOUT_SEARCH = 180  # 3 min per document-search subagent
 _SUBAGENT_TIMEOUT_WEB = 90      # 1.5 min per web-search subagent
+
+# ---------------------------------------------------------------------------
+# Competition deadline pacing (only active when competition_mode=True and a
+# deadline_ts is supplied). Stages are keyed on seconds remaining until the
+# round deadline:
+#   ample    — plenty of time; behave normally
+#   warning  — under WARNING_SECONDS: stop opening new retrieval, consolidate
+#   critical — under CRITICAL_SECONDS: stop ALL retrieval, finalize immediately
+#   expired  — past the deadline
+# ---------------------------------------------------------------------------
+_DEADLINE_WARNING_SECONDS = 300   # 5 min: begin consolidating
+_DEADLINE_CRITICAL_SECONDS = 120  # 2 min: stop retrieval and finalize now
+# Keep a small safety margin so a dispatched subagent cannot run past the
+# deadline; subagent timeouts are clamped to (remaining - this margin).
+_DEADLINE_SUBAGENT_MARGIN = 20
 
 
 # ---------------------------------------------------------------------------
@@ -593,12 +609,20 @@ class Agent:
         max_subagents: int = 5,
         trace_path: str | Path | None = None,
         uid: str | None = None,
+        deadline_ts: float | None = None,
+        competition_mode: bool = False,
     ):
         self.model = model
         self.effort = effort
         self.max_turns = max_turns
         self.max_subagents = max_subagents
         self.uid = uid
+        # Competition pacing: when competition_mode is on and a deadline_ts
+        # (unix timestamp) is set, the agent injects time warnings and gates
+        # retrieval as the deadline approaches. Both default off so normal
+        # evaluation runs (run.py) are unaffected.
+        self.deadline_ts = deadline_ts
+        self.competition_mode = competition_mode
         self.doc_store = DocumentStore()
         self.pdf_renderer = PDFRenderer()
         # PTC port: bind document tools into the orchestrator's REPL so values
@@ -637,6 +661,33 @@ class Agent:
             return asyncio.run(self._run_async(question))
 
     # ------------------------------------------------------------------
+    # Deadline awareness (competition mode)
+    # ------------------------------------------------------------------
+
+    def remaining_seconds(self) -> float | None:
+        """Seconds left until the round deadline, or None when no deadline is set."""
+        if self.deadline_ts is None:
+            return None
+        return self.deadline_ts - time.time()
+
+    def deadline_stage(self) -> str:
+        """Classify how much time is left: 'ample' | 'warning' | 'critical' | 'expired'.
+
+        Always 'ample' when competition pacing is inactive (no deadline set or
+        competition_mode off), so callers can gate unconditionally.
+        """
+        if not self.competition_mode or self.deadline_ts is None:
+            return "ample"
+        remaining = self.remaining_seconds()
+        if remaining <= 0:
+            return "expired"
+        if remaining < _DEADLINE_CRITICAL_SECONDS:
+            return "critical"
+        if remaining < _DEADLINE_WARNING_SECONDS:
+            return "warning"
+        return "ample"
+
+    # ------------------------------------------------------------------
     # Async core
     # ------------------------------------------------------------------
 
@@ -657,6 +708,10 @@ class Agent:
             # of being silently truncated at max_turns.
             thresholds = (0.75, 0.85, 0.95)
             warnings_sent = 0
+            # Competition pacing: inject a time warning once per deadline stage
+            # ('warning', then 'critical') so the agent stops retrieval and
+            # emits a well-formed FINAL_ANSWER before the round deadline.
+            deadline_stages_warned: set[str] = set()
             while not result_received.is_set():
                 try:
                     await asyncio.wait_for(result_received.wait(), timeout=2.0)
@@ -689,6 +744,38 @@ class Agent:
                                 f"<system_warning><ctx_window>{remaining} turns left, "
                                 f"{turn_counter[0]}/{self.max_turns} used</ctx_window>\n"
                                 f"{body}</system_warning>"
+                            ),
+                        },
+                        "parent_tool_use_id": None,
+                    }
+
+                stage = self.deadline_stage()
+                if stage in ("warning", "critical", "expired") and stage not in deadline_stages_warned:
+                    deadline_stages_warned.add(stage)
+                    remaining_s = self.remaining_seconds()
+                    secs = max(0, int(remaining_s)) if remaining_s is not None else 0
+                    if stage == "warning":
+                        body = (
+                            "You are running low on time. Do NOT open new subagent dispatches or "
+                            "web fetches. Consolidate the evidence you already hold, run only "
+                            "verification you can finish quickly, and make sure you emit a "
+                            "correctly formatted FINAL_ANSWER well before the deadline."
+                        )
+                    else:  # critical / expired
+                        body = (
+                            "Time is almost up. STOP all retrieval immediately — no new searches, "
+                            "subagents, web fetches, or PDF renders. Based only on the evidence "
+                            "you already have, compute and emit your FINAL_ANSWER right now in the "
+                            "required format. A formatted best-estimate answer scores; running out "
+                            "of time with no answer does not."
+                        )
+                    yield {
+                        "type": "user",
+                        "message": {
+                            "role": "user",
+                            "content": (
+                                f"<system_warning><deadline>{secs}s left until the round "
+                                f"deadline</deadline>\n{body}</system_warning>"
                             ),
                         },
                         "parent_tool_use_id": None,
@@ -938,6 +1025,16 @@ class Agent:
             },
         )
         async def fetch_url(args):
+            # Competition pacing: block new web fetches once time is critical.
+            stage = agent_self.deadline_stage()
+            if stage in ("critical", "expired"):
+                secs = agent_self.remaining_seconds()
+                secs = max(0, int(secs)) if secs is not None else 0
+                return {"content": [{"type": "text", "text": (
+                    f"<TIME_LIMIT>Only {secs}s remain until the round deadline. Web fetching is "
+                    "disabled. Compute and emit your FINAL_ANSWER now from the evidence you "
+                    "already have.</TIME_LIMIT>"
+                )}]}
             try:
                 text = _fetch_url(args["url"], timeout=args.get("timeout", 5), referer=args.get("referer"))
             except Exception as e:
@@ -1074,6 +1171,18 @@ class Agent:
             },
         )
         async def run_parallel_subagents(args):
+            # Competition pacing: once time is critical, refuse to open new
+            # retrieval so the orchestrator finalizes from evidence in hand.
+            stage = agent_self.deadline_stage()
+            if stage in ("critical", "expired"):
+                secs = agent_self.remaining_seconds()
+                secs = max(0, int(secs)) if secs is not None else 0
+                return {"content": [{"type": "text", "text": (
+                    f"<TIME_LIMIT>Only {secs}s remain until the round deadline. New subagent "
+                    "dispatch is disabled. Do NOT retry — compute and emit your FINAL_ANSWER now "
+                    "from the evidence you already have.</TIME_LIMIT>"
+                )}]}
+
             # Lazily create the semaphore inside the async context (avoids Python 3.10
             # DeprecationWarning for primitives created outside a running event loop).
             if agent_self._subagent_sem is None:
@@ -1106,16 +1215,28 @@ class Agent:
             search_specs = _dedupe_specs(search_specs, ("task", "candidate_bulletins", "keywords"))
             web_specs = _dedupe_specs(web_specs, ("task", "sources"))
 
+            def _clamp_timeout(base: float) -> float:
+                """Shrink a subagent timeout so it cannot run past the deadline."""
+                remaining = agent_self.remaining_seconds()
+                if remaining is None:
+                    return base
+                budget = remaining - _DEADLINE_SUBAGENT_MARGIN
+                # Keep at least a small floor; the critical-stage gate above
+                # already blocks dispatch when almost no time is left.
+                return max(15.0, min(base, budget))
+
             async def _run_search(task_spec):
                 async with sem:
                     return await asyncio.wait_for(
-                        _make_search_coro(task_spec, effort), timeout=_SUBAGENT_TIMEOUT_SEARCH
+                        _make_search_coro(task_spec, effort),
+                        timeout=_clamp_timeout(_SUBAGENT_TIMEOUT_SEARCH),
                     )
 
             async def _run_web(task_spec):
                 async with sem:
                     return await asyncio.wait_for(
-                        _make_web_coro(task_spec, effort), timeout=_SUBAGENT_TIMEOUT_WEB
+                        _make_web_coro(task_spec, effort),
+                        timeout=_clamp_timeout(_SUBAGENT_TIMEOUT_WEB),
                     )
 
             coros = (

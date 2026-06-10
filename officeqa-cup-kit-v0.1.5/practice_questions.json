@@ -1,0 +1,64 @@
+{
+  "rounds": [
+    {
+      "round_num": 1,
+      "questions": [
+        {
+          "question_id": "practice_r1_q1",
+          "prompt": "How many minutes are in one hour?",
+          "canonical_answer": "60"
+        },
+        {
+          "question_id": "practice_r1_q2",
+          "prompt": "What is 7 multiplied by 8?",
+          "canonical_answer": "56"
+        },
+        {
+          "question_id": "practice_r1_q3",
+          "prompt": "What is 25 percent of 200?",
+          "canonical_answer": "50"
+        }
+      ]
+    },
+    {
+      "round_num": 2,
+      "questions": [
+        {
+          "question_id": "practice_r2_q1",
+          "prompt": "In what calendar year did the United States declare independence from Britain?",
+          "canonical_answer": "1776"
+        },
+        {
+          "question_id": "practice_r2_q2",
+          "prompt": "What is the value of pi rounded to two decimal places?",
+          "canonical_answer": "3.14"
+        },
+        {
+          "question_id": "practice_r2_q3",
+          "prompt": "What is the result of 50 minus 130?",
+          "canonical_answer": "-80"
+        }
+      ]
+    },
+    {
+      "round_num": 3,
+      "questions": [
+        {
+          "question_id": "practice_r3_q1",
+          "prompt": "What is the speed of light in vacuum, in meters per second?",
+          "canonical_answer": "299792458"
+        },
+        {
+          "question_id": "practice_r3_q2",
+          "prompt": "How many seconds are in one day?",
+          "canonical_answer": "86,400"
+        },
+        {
+          "question_id": "practice_r3_q3",
+          "prompt": "What is 1,234 plus 5,678?",
+          "canonical_answer": "6912"
+        }
+      ]
+    }
+  ]
+}
