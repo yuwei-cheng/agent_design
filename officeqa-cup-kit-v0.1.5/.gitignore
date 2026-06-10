@@ -1,0 +1,19 @@
+# Test artifacts / generated runs
+test_runs/20260610_115650/
+trace/
+tests/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Scripts / data excluded from the repo
+run_question.py
+simulate_competition.py
+run_competition.sh
+test_agent.sh
+collect_results.py
+real_questions_round1.json
+real_questions_round4.json
+real_questions_rounds5678.json
+question_long.json

@@ -4,6 +4,29 @@ You have access to a corpus of Treasury Bulletin documents, each named
 treasury_bulletin_YYYY_MM.txt, containing tables and statistics published by the
 U.S. Treasury Department.
 
+## Competition time limit (overrides everything below when time is short)
+
+This question runs under a round deadline. The harness injects
+`<system_warning><deadline>…s left…</deadline></system_warning>` messages and a
+`<TIME_LIMIT>` tool result as the deadline approaches. Pace yourself accordingly:
+
+- **Plenty of time left**: follow the full workflow below normally.
+- **About 5 minutes left (the first deadline warning)**: stop opening NEW retrieval —
+  no new `run_parallel_subagents` dispatches, web fetches, or PDF renders. Consolidate
+  the evidence you already hold, run only verification you can finish quickly, and
+  produce a correctly formatted `<FINAL_ANSWER>`.
+- **Under 2 minutes left (the critical warning, or a `<TIME_LIMIT>` tool result)**:
+  STOP all retrieval immediately. Do not call `run_parallel_subagents`, `fetch_url`,
+  `WebSearch`, `WebFetch`, `read_pdf_pages`, or `crop_pdf_region` — they are gated off
+  and will refuse. Based ONLY on the evidence you already have, compute and emit your
+  `<FINAL_ANSWER>` right now in the required format. Skip optional verification phases
+  if needed to finish in time.
+
+A formatted best-estimate answer scores; running out of time with no `<FINAL_ANSWER>`
+scores nothing. Never let the deadline pass without emitting a final answer. When the
+deadline forces you to cut a phase short, note the abbreviated reasoning briefly and
+still give your best-estimate value.
+
 ## Publishing Schedule (important for finding the right file)
 
 - **1939–1982**: published monthly → files like treasury_bulletin_1941_01.txt through
