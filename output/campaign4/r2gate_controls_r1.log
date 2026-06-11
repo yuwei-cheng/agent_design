@@ -1,0 +1,17 @@
+Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 14 | Concurrency: 14
+[1/14] UID0190 ✓  gt='-11'                 pred='-11'               
+[2/14] UID0228 ✓  gt='57,615.04'           pred='57615.04'          
+[3/14] UID0133 ✓  gt='78.42'               pred='78.42'             
+[4/14] UID0212 ✓  gt='0.063'               pred='0.063'             
+[5/14] UID0222 ✓  gt='339501.88'           pred='339501.88'         
+[6/14] UID0173 ✓  gt='854070.09'           pred='854070.09'         
+[7/14] UID0213 ✓  gt='-550.3'              pred='-550.3'            
+[8/14] UID0183 ✓  gt='0.3267'              pred='0.3267'            
+[9/14] UID0062 ✗  gt='6,244'               pred='6758'              
+[10/14] UID0194 ✗  gt='7.60'                pred='7.53'              
+[11/14] UID0177 ✓  gt='236.7'               pred='236.7'             
+[12/14] UID0101 ✗  gt='[-0.153, 0.847, -1.162]'  pred='[-0.153, 0.847, -292.568]'
+[13/14] UID0109 ✓  gt='678077.00'           pred='678077.00'         
+[14/14] UID0059 ✓  gt='108.01%'             pred='108.01%'           
+
+Done. 11/14 correct. Results written to output/campaign4/r2gate_controls_r1.jsonl
