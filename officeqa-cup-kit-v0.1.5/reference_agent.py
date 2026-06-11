@@ -43,6 +43,7 @@ import getpass
 import json as _json
 import logging
 import os
+import random
 import re
 import shutil
 import signal
@@ -93,6 +94,7 @@ from cup_kit.protocol import (  # noqa: E402
     QuestionFragment,
     RoundStatus,
     SubmitAcceptedResponse,
+    SubmitRejectionReason,
 )
 from cup_kit.scorer import Scorer  # noqa: E402
 from websockets.exceptions import WebSocketException  # noqa: E402
@@ -303,9 +305,34 @@ class _RoundState:
     """Per-round bookkeeping shared across WS reconnects."""
 
     def __init__(self) -> None:
-        self.submitted: dict[str, dict] = {}  # qid -> {answer_text, correct, accepted, raw}
+        # qid -> {answer_text, correct (True/False/None=unknown), accepted, raw}
+        self.submitted: dict[str, dict] = {}
         self.tokens_left: int = MAX_RESUBMITS
         self.repaired: set[str] = set()
+        # Verdict-channel health: the practice server scores synchronously and
+        # honestly, but the LIVE cup's in-round feedback is unverified. These
+        # counters drive the trust gate in _repair_phase.
+        self.n_accepted_with_verdict: int = 0
+        self.n_correct_verdicts: int = 0
+
+    def verdicts_trusted(self) -> bool:
+        """Whether in-round correct/wrong feedback looks like real scoring.
+
+        OFFICEQA_REPAIR_MODE: 'auto' (default) trusts verdicts unless they are
+        degenerate — at our historical ~75% first-pass accuracy, 5+ accepted
+        submissions with ZERO corrects has probability ~0.1%, but is exactly
+        what a placeholder-scoring live server (everything unscored => wrong)
+        would produce. 'always' / 'never' override in either direction.
+        Distrusted verdicts disable verdict-DRIVEN repairs (which supersede
+        existing answers); re-solving UNANSWERED questions is verdict-free and
+        stays enabled in every mode.
+        """
+        mode = os.environ.get("OFFICEQA_REPAIR_MODE", "auto").lower()
+        if mode == "always":
+            return True
+        if mode == "never":
+            return False
+        return not (self.n_accepted_with_verdict >= 5 and self.n_correct_verdicts == 0)
 
 
 async def _submit_answer(
@@ -336,28 +363,60 @@ async def _submit_answer(
         and prior["accepted"]
         and not _scorer.is_same_answer(ans.answer, prior["answer_text"])
     )
-    resp = await cup.submit(
-        question_id, ans.answer, reasoning=ans.reasoning, source_docs=ans.source_docs
-    )
+    resp = None
+    for attempt in range(3):
+        try:
+            resp = await cup.submit(
+                question_id, ans.answer, reasoning=ans.reasoning, source_docs=ans.source_docs
+            )
+        except (CupAPIError, httpx.HTTPError):
+            raise  # transport errors: let the caller's transient handling decide
+        except Exception as e:
+            # The live server's response deviated from the kit protocol shape
+            # (e.g. score missing/None during the round). Assume the submission
+            # LANDED — re-submitting on a guess risks burning a token or
+            # superseding a good answer — and record an unknown verdict, which
+            # the repair phase never acts on.
+            logger.warning(
+                "[%s] %s: unparseable submit response (%s) — assuming accepted, verdict unknown",
+                kind, question_id, e,
+            )
+            state.submitted[question_id] = {
+                "answer_text": ans.answer, "correct": None, "accepted": True, "raw": raw,
+            }
+            return True
+        if isinstance(resp, SubmitAcceptedResponse):
+            break
+        if resp.reason == SubmitRejectionReason.RATE_LIMITED:
+            delay = 2.0 * (2 ** attempt) + random.uniform(0, 1)
+            logger.warning("[%s] %s: rate_limited — retrying in %.1fs", kind, question_id, delay)
+            await asyncio.sleep(delay)
+            continue
+        break
     if isinstance(resp, SubmitAcceptedResponse):
+        correct = resp.score.correct if resp.score is not None else None
         state.submitted[question_id] = {
             "answer_text": ans.answer,
-            "correct": resp.score.correct,
+            "correct": correct,
             "accepted": True,
             "raw": raw,
         }
+        if correct is not None:
+            state.n_accepted_with_verdict += 1
+            if correct:
+                state.n_correct_verdicts += 1
         local_tokens = state.tokens_left - 1 if costs_token else state.tokens_left
         state.tokens_left = max(0, min(local_tokens, resp.tokens_remaining))
         logger.info(
             "[%s] %s: %s (tokens_remaining=%s%s)",
             kind, question_id,
-            "CORRECT" if resp.score.correct else "wrong",
+            {True: "CORRECT", False: "wrong", None: "verdict-unknown"}[correct],
             resp.tokens_remaining,
             ", no_op" if resp.no_op else "",
         )
         return True
-    logger.warning("[%s] %s: rejected (%s)", kind, question_id, resp.reason)
-    if resp.reason in TERMINAL_SUBMIT_REASONS:
+    logger.warning("[%s] %s: rejected (%s)", kind, question_id, resp.reason if resp else "no response")
+    if resp is not None and resp.reason in TERMINAL_SUBMIT_REASONS:
         state.submitted.setdefault(
             question_id,
             {"answer_text": ans.answer, "correct": False, "accepted": False, "raw": raw},
@@ -479,11 +538,24 @@ async def _repair_phase(
 
     questions_by_id = {q.question_id: q for (_rn, _qid), q in round_questions.items()}
 
+    verdicts_ok = state.verdicts_trusted()
+    if not verdicts_ok:
+        logger.warning(
+            "round %s: verdict-driven repairs disabled (%s accepted, %s correct verdicts, "
+            "OFFICEQA_REPAIR_MODE=%s) — only unanswered questions will be re-solved",
+            round_num, state.n_accepted_with_verdict, state.n_correct_verdicts,
+            os.environ.get("OFFICEQA_REPAIR_MODE", "auto"),
+        )
+
     # Play 1: alternate list formats (token each, no model time).
+    # Verdict-driven — requires trusted in-round scoring and an explicit
+    # correct=False (never None/unknown).
     for qid, sub in list(state.submitted.items()):
+        if not verdicts_ok:
+            break
         if state.tokens_left <= 0 or _remaining() <= 5 or not _active(qid):
             break
-        if sub["correct"] or not sub["accepted"] or qid in state.repaired:
+        if sub["correct"] is not False or not sub["accepted"] or qid in state.repaired:
             continue
         alt = alternate_list_format(sub["answer_text"])
         if alt is None:
@@ -501,13 +573,18 @@ async def _repair_phase(
     def _repair_candidates() -> list[str]:
         cands = []
         for qid, sub in state.submitted.items():
-            if qid in state.repaired or sub["correct"]:
+            if qid in state.repaired:
                 continue
-            # Wrong accepted answers need a token; unanswered ones are free.
-            if sub["accepted"] and state.tokens_left <= 0:
-                continue
+            if sub["accepted"]:
+                # Verdict-driven resubmission: only on an explicit wrong verdict
+                # from a trusted scoring channel, and only with tokens left.
+                # correct=None (unknown verdict) is never repaired — superseding
+                # an answer we cannot evaluate is strictly worse than keeping it.
+                if not verdicts_ok or sub["correct"] is not False or state.tokens_left <= 0:
+                    continue
             cands.append(qid)
-        # Unanswered (never accepted) first — their submission is free.
+        # Unanswered (never accepted) first — their submission is free and
+        # verdict-independent.
         return sorted(cands, key=lambda q: state.submitted[q]["accepted"])
 
     candidates = _repair_candidates()
