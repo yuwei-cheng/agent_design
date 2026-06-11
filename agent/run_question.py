@@ -44,7 +44,9 @@ DEFAULT_MAX_TURNS = 80
 
 # Cancel the agent this many seconds before the round deadline so there is
 # time to reformat + print + let the caller submit before the window closes.
-SALVAGE_MARGIN_SECONDS = 35.0
+# Worst case spends: 5s agent-cancel wait + 20s reformat cap + 10s submit
+# timeout = 35s — 45 leaves 10s of real slack.
+SALVAGE_MARGIN_SECONDS = 45.0
 # Hard cap on the salvage-path reformat call (effort=low, max_turns=1).
 REFORMAT_TIMEOUT_SECONDS = 20.0
 # Transient-failure retries (auth refresh races, API errors). A retry restarts
