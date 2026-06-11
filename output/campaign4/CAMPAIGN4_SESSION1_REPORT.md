@@ -81,6 +81,10 @@ server is known-lenient on (token enforcement, rate limits, round count/length �
    "no_op" (`_validate_submit` also never returns `no_tokens`). Practice is leniency-biased.
 2. Rejected responses hardcode `tokens_remaining=0`.
 3. README's `python -m pytest tests/` — `tests/` is gitignored/absent in the team checkout.
+4. The WS endpoint accepts the bearer token as a `?token=` query parameter (fallback in
+   `practice_server.py`). Harmless on the loopback practice server, but if the live cup
+   shares this code path, team tokens can leak into proxy/access logs — the kit's own
+   client never uses it (header auth only), so the fallback looks droppable server-side.
 
 ## Costs (this session)
 Eval smoke ~$5 · competition smoke ~$5 · gating 40 question-runs ~$95 · practice round
