@@ -1,0 +1,11 @@
+Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 8 | Concurrency: 3
+[1/8] UID0012 ✓  gt='36080 million'       pred='36,080'            
+[2/8] UID0005 ✓  gt='39482.03'            pred='39482.03'          
+[3/8] UID0019 ✓  gt='1169.41 million'     pred='1169.41'           
+[4/8] UID0018 ✓  gt='81.406'              pred='81.406'            
+[5/8] UID0203 ✗  gt='109625'              pred='109233'            
+[6/8] UID0219 ✓  gt='4.2'                 pred='4.2'               
+[7/8] UID0237 ✓  gt='0.03'                pred='0.03'              
+[8/8] UID0244 ✓  gt='504.12'              pred='504.12'            
+
+Done. 7/8 correct. Results written to output/campaign4/r2gate_targets_r2.jsonl
