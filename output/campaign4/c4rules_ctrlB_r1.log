@@ -1,0 +1,16 @@
+Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 13 | Concurrency: 13
+[1/13] UID0009 ✓  gt='32.703'              pred='32.703'            
+[2/13] UID0184 ✓  gt='1.25'                pred='1.25'              
+[3/13] UID0134 ✓  gt='115.61'              pred='115.61'            
+[4/13] UID0196 ✓  gt='−156.11'             pred='-156.11'           
+[5/13] UID0122 ✓  gt='0.953'               pred='0.953'             
+[6/13] UID0194 ✗  gt='7.60'                pred='7.53'              
+[7/13] UID0133 ✓  gt='78.42'               pred='78.42'             
+[8/13] UID0245 ✓  gt='-0.113'              pred='-0.113'            
+[9/13] UID0220 ✓  gt='27'                  pred='27.0'              
+[10/13] UID0182 ✓  gt='0.005'               pred='0.005'             
+[11/13] UID0004 ✓  gt='1608.80%'            pred='1608.80%'          
+[12/13] UID0036 ✓  gt='9.89%'               pred='9.89'              
+[13/13] UID0219 ✗  gt='4.2'                 pred='4.1'               
+
+Done. 11/13 correct. Results written to output/campaign4/c4rules_ctrlB_r1.jsonl

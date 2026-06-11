@@ -1,0 +1,20 @@
+Model: claude-opus-4-8 | Effort: max | Total: 17 | Pending: 17 | Concurrency: 17
+[1/17] SYN0048 ✓  gt='248381'              pred='248381'            
+[2/17] SYN0037 ✓  gt='13973760'            pred='13973760'          
+[3/17] SYN0042 ✓  gt='8.34'                pred='8.34'              
+[4/17] SYN0029 ✓  gt='9.68'                pred='9.68'              
+[5/17] SYN0001 ✓  gt='42894728700'         pred='42,894,728,700'    
+[6/17] SYN0045 ✓  gt='2658.25'             pred='2658.25'           
+[7/17] SYN0011 ✓  gt='4101.75'             pred='4101.75'           
+[8/17] SYN0025 ✓  gt='183.48'              pred='183.48'            
+[9/17] SYN0040 ✓  gt='9'                   pred='9'                 
+[10/17] SYN0018 ✓  gt='5.05'                pred='5.05'              
+[11/17] SYN0052 ✓  gt='159240'              pred='159240'            
+[12/17] SYN0032 ✓  gt='38888.44'            pred='38888.44'          
+[13/17] SYN0004 ✓  gt='3274885'             pred='3,274,885'         
+[14/17] SYN0026 ✓  gt='-0.4411'             pred='-0.4411'           
+[15/17] SYN0007 ✓  gt='3.26'                pred='3.26'              
+[16/17] SYN0013 ✓  gt='5294.73'             pred='5294.73'           
+[17/17] SYN0021 ✓  gt='-145058'             pred='-145058'           
+
+Done. 17/17 correct. Results written to output/campaign4/unseen_synth_c3head_r1.jsonl

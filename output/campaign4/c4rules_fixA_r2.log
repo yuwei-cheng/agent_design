@@ -1,0 +1,12 @@
+Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 9 | Concurrency: 9
+[1/9] UID0214 ✓  gt='56117.5'             pred='56117.5'           
+[2/9] UID0207 ✓  gt='0.058'               pred='0.058'             
+[3/9] UID0085 ✓  gt='0.068'               pred='0.068'             
+[4/9] UID0237 ✓  gt='0.03'                pred='0.03'              
+[5/9] UID0113 ✓  gt='-17.69'              pred='-17.69'            
+[6/9] UID0093 ✓  gt='90.83'               pred='90.83'             
+[7/9] UID0100 ✓  gt='[2.806, 0.030, 8.706]'  pred='[2.806, 0.03, 8.706]'
+[8/9] UID0121 ✓  gt='2'                   pred='2'                 
+[9/9] UID0148 ✗  gt='[28, 2444.28]'       pred='[68454, 2444.28]'  
+
+Done. 8/9 correct. Results written to output/campaign4/c4rules_fixA_r2.jsonl

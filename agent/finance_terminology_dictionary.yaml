@@ -183,14 +183,86 @@ entries:
   - average outstanding
   - average debt outstanding
   - average balance outstanding
-  meaning: Average outstanding balance over a period.
+  - average amounts outstanding
+  - avg outstanding
+  - avg amount outstanding
+  - avg. amount outstanding
+  - out of the average amount outstanding
+  meaning: 'Average outstanding balance over a period. When the source does not print the
+    average, the dataset convention constructs it as the two-point mean of the SAME series''
+    printed end-of-period balances: average outstanding for period Y = (printed balance at the
+    end of the prior period Y-1 + printed balance at the end of period Y) / 2.'
+  formulas:
+    average_amount_outstanding_constructed: (end_of_prior_period_outstanding + end_of_requested_period_outstanding)
+      / 2
   rules:
-  - Use as denominator when the question asks for flows relative to average outstanding amount.
+  - 'Applicability gate (check FIRST - ALL must hold): (i) the question uses a term-of-art
+    average-outstanding denominator or measure for a named standard period ("the average amount
+    outstanding for CY1980", a flow "out of" / "relative to" / "as a share of" the average
+    amount outstanding) WITHOUT enumerating the observations to average; (ii) the source does
+    NOT print an average-outstanding figure for the requested period - a printed average always
+    wins and is used as printed; (iii) the source prints the outstanding balance as a TIME
+    SERIES of end-of-period levels (one balance per year/quarter/month row, e.g. an "Amount
+    outstanding" column of a sales-and-redemptions table). If any condition fails, construct
+    nothing - this entry is silent.'
+  - 'Two-point construction: average outstanding for period Y = (printed outstanding at the end
+    of period Y-1 + printed outstanding at the end of period Y) / 2. Both balances come from the
+    SAME series of the SAME table on the SAME basis - calendar-year rows pair with calendar-year
+    rows, fiscal-year rows with fiscal-year rows; never mix CY and FY rows. Example: for
+    calendar year 1980 with a calendar-years block, average = (end-of-CY1979 balance +
+    end-of-CY1980 balance) / 2.'
+  - 'Granularity match (anti-monthly-mean): construct the average at the question''s own period
+    granularity. For an annual-period question whose same-table per-year series supplies the
+    (begin, end) pair, the two-point (begin + end) / 2 average IS the convention - never
+    substitute a 12-month (or 13-point) mean of monthly end-of-month balances, even when monthly
+    balances are also available in some edition.'
+  - 'Question-defined averages win: when the question itself enumerates the observations to
+    average ("the average balance for the same span", "the average of the monthly balances",
+    an explicitly listed set of months or dates), the average is computed over exactly those
+    enumerated observations - as their arithmetic mean by default, or by whatever statistic the
+    question names for them (geometric mean, median, weighted average - the named statistic
+    always wins). The two-point construction never overrides a question-defined averaging set
+    or a question-named statistic.'
+  - 'Multi-period questions: when several periods each need an average (e.g. redemption rates
+    for 1980 AND 1981), compute each period''s average separately from its own (begin, end)
+    pair; consecutive periods share the boundary balance (the end-1980 balance closes 1980''s
+    pair and opens 1981''s).'
+  - 'Never-average guard: plain "amount outstanding" / "outstanding" WITHOUT average wording is
+    the end-of-period stock, read as printed - this entry never converts a plain outstanding
+    request into an average, and never replaces an end-of-period denominator the question
+    itself specifies.'
+  - 'Snapshot guard: this entry NEVER applies to cross-sectional snapshots - distributions of
+    holdings or outstanding amounts across maturity classes, investor categories, or security
+    series as of a single date (maturity schedules, ownership-survey holdings "as reported at
+    the end of <month year>"). "Average" wording over such a snapshot means an average across
+    the snapshot''s printed entries or a printed survey figure read as-is, never a
+    (begin + end) / 2 time construction.'
   do_not_confuse_with:
-  - end-of-period outstanding
+  - end-of-period outstanding (a point-in-time stock; using the end-of-period balance ALONE as
+    the denominator of a period-flow rate when the question says AVERAGE amount outstanding is
+    wrong)
   - beginning outstanding
+  - a printed average-outstanding figure (always wins over any construction)
+  - question-defined averages over an enumerated span of observations ("average balance for the
+    same span") - computed with the question-named statistic (arithmetic mean by default,
+    geometric mean/median/weighted average if named) over those observations, never by the
+    two-point construction
+  - average level of holdings as of a single survey date (a snapshot reading, never a
+    (begin + end) / 2 time construction)
   validation_checks:
-  - Confirm whether average is provided or must be computed.
+  - Confirm whether the average is printed in the source for the requested period; if printed,
+    use it as printed and skip construction.
+  - If the question enumerates its own averaging observations, confirm the statistic the
+    question names (arithmetic mean by default, geometric mean/median/weighted average if
+    named) was applied to exactly those observations and the two-point construction was NOT
+    applied.
+  - If constructed, quote the two printed balances (end of prior period, end of requested
+    period), confirm they come from the same table, series, and basis, and confirm the average
+    is their two-point mean.
+  - For annual-period questions with a term-of-art average-outstanding denominator, confirm a
+    12-month mean of monthly balances was NOT substituted for the two-point construction.
+  - Confirm the source is a time series of end-of-period balances, not a single-date
+    distribution across maturity classes or holder categories.
 - id: fixed_income.coupon_rate
   canonical_term: coupon rate
   category: fixed_income
@@ -2353,3 +2425,204 @@ entries:
     precision unchanged.
   - Confirm the computation itself (inputs, intermediates, cascades) was governed solely by
     operation.intermediate_rounding, never by this entry.
+- id: international_finance.us_liabilities_owed_to_country
+  canonical_term: liabilities owed by the United States to a country
+  category: international_finance
+  priority: high
+  aliases:
+  - liabilities owed
+  - owed by the U.S. Treasury
+  - liabilities owed by the U.S. Treasury to
+  - liabilities owed by the U.S. Government to
+  - liabilities owed by the United States to
+  - total amount of liabilities owed
+  - amount of liabilities owed to a country
+  meaning: 'Table-family disambiguation for the phrase pattern "[total] liabilities owed by the
+    U.S. [Treasury/Government/United States] to <country>". This phrasing denotes the TIC
+    by-country total-liabilities position family - the Capital Movements "Total Liabilities by
+    Country" table reported by banks in the United States (e.g. "Table CM-1-3. - Total
+    Liabilities by Country", "[Position at end of period in millions of dollars]", under
+    "Section I. - Liabilities to Foreigners Reported by Banks in the United States") - NEVER a
+    table or column restricted to liabilities that are literally Treasury securities.
+    "Treasury" in this phrase names the United States as the debtor side, not an instrument
+    class; the printed by-country total includes deposits and other banking liabilities, not
+    just Treasury instruments.'
+  rules:
+  - 'Trigger gate - apply ONLY when the question asks for the (total) liabilities owed by the
+    U.S. / U.S. Treasury / U.S. Government / United States to a NAMED country or geographic
+    area. Do NOT apply when the question names a specific security class ("Treasury bills",
+    "Treasury bonds and notes", "nonmarketable Treasury bonds", "marketable Treasury
+    securities"), a specific holder class ("foreign official institutions"), a specific
+    reporter universe ("reported by nonbanking business enterprises", "reported by
+    exporters/importers"), or a currency-denomination or instrument-type component of
+    liabilities ("Canadian dollar liabilities", "foreign currency liabilities", "demand
+    deposits") - component selections are outside this entry. Do NOT apply to share/ratio
+    questions whose numerator is such a component ("share of Canadian dollar liabilities out
+    of total liabilities ..."): those follow the explicit-numerator/denominator and
+    within-table-share rules of international_finance.liquidity_ratio, and this entry never
+    overrides a question''s explicitly stated numerator. A literal table or column name in the
+    question always wins over this entry.'
+  - 'Search dispatch - when triggered, commit the corpus search to the Capital Movements
+    by-country liabilities family and read the named country''s ROW TOTAL from "Total
+    Liabilities by Country" in the banks-reported section. The printed table title under the
+    banks-reported section header, not the table number, is the governing cue; the number is
+    era-dependent (CM-I-3 from circa 1979 through early-2001 bulletins, renumbered CM-I-2 from
+    mid-2001 onward; in pre-1978 bulletins the family is the "Summary by Countries"
+    banking-liabilities-to-foreigners tables). Do not dispatch the question to the IFS-section
+    Treasury-securities tables, and never read a "U.S. Treasury obligations" or other
+    instrument-type column of the companion "Total Liabilities by Type and Country" table
+    (CM-I-4 in pre-2001 numbering, CM-I-3 from mid-2001) even though it sits in the same
+    banks-reported section.'
+  - 'Arbitration commitment - in Phase 4.6, when candidates from both families were surfaced,
+    the by-country family value WINS, and every Treasury-securities-only candidate (IFS-2
+    Treasury-securities columns, IFS-3, "U.S. Treasury bills and certificates" columns of
+    by-type liabilities tables, and the "Short-term U.S. Treasury obligations" / "U.S.
+    Treasury obligations" columns of the "Total Liabilities by Type and Country" table) must
+    be recorded as a rejected candidate. Never arbitrate between the families by magnitude,
+    plausibility, or label-word counting, and never reject the by-country total on the
+    argument that the question''s word "Treasury" requires a Treasury-instrument column.'
+  - Reporter-universe default - when the question names no reporter universe, use the
+    banks-reported Section I table, never the nonbank-reported counterpart ("Total Liabilities
+    by Country" in Section IV / CM-IV-2 class in older bulletins; "Total Liabilities to
+    Unaffiliated Foreigners by Country" / CM-III-2 class in modern bulletins); use the nonbank
+    table only when the question itself names nonbanking business enterprises or an equivalent
+    reporter.
+  - Calendar-year attribution defers to international_finance.tic_by_country_annual_position
+    (the "Calendar year X" column of this family is the December 31 year-end position).
+  do_not_confuse_with:
+  - Treasury-securities-only tables (IFS-3 nonmarketable Treasury bonds and notes; the
+    marketable/nonmarketable Treasury-securities columns of IFS-2 Selected U.S. Liabilities to
+    Foreigners)
+  - '"U.S. Treasury bills and certificates" columns of by-type liabilities tables ("Total
+    Liabilities by Type, Payable in Dollars" class - table number varies by era)'
+  - '"Short-term U.S. Treasury obligations" columns of the "Total Liabilities by Type and
+    Country" table (CM-I-4 in pre-2001 numbering; CM-I-3 from mid-2001)'
+  - Total Liabilities by Country reported by nonbanking business enterprises (Section IV /
+    CM-IV-2 class; renamed "Total Liabilities to Unaffiliated Foreigners by Country" /
+    CM-III-2 class in modern bulletins)
+  - Currency-denomination component rows/columns such as "Canadian dollars" in by-type tables
+    (component selections this entry never governs)
+  - Major Foreign Holders of Treasury Securities (a TIC-website series mentioned only in
+    bulletin notes; not a printed corpus table)
+  validation_checks:
+  - Quote the chosen table title and its section header; the title must be the by-country
+    liabilities family ("Total Liabilities by Country" or its era equivalent) under the
+    banks-reported section, and the value must come from the named country's row, not from a
+    security-type column of any table.
+  - If any Treasury-securities-only candidate was surfaced (including "U.S. Treasury
+    obligations" columns of the type-and-country table), confirm it appears as a rejected
+    candidate in Phase 4.6 with this entry cited as the deciding rule.
+- id: operation.output_scale_percent_wording
+  canonical_term: percent wording attached to the requested output
+  category: operation
+  priority: high
+  aliases:
+  - percentage points
+  - percentage point
+  - in percentage points
+  - pp
+  - pct pts
+  - pct. pts.
+  - percentage pts
+  - pctg points
+  - relative difference in percentage points
+  - difference in percentage points
+  - change in percentage points
+  - change in percentage
+  - report your answer in percentage points
+  - report the change in percentage points
+  - expressed as a percent
+  - as a percent value
+  - reported as a percent
+  - as a percent
+  - in percent
+  meaning: 'Output-scale convention: percent or percentage-point wording that the question
+    attaches to its REQUESTED OUTPUT ("relative difference in percentage points", "growth rate
+    expressed as a percent", "report your answer in percentage points") is ALWAYS an
+    output-scale instruction - the answer is reported on the percent / percentage-point scale -
+    in addition to whatever role a formula-precedence rule assigns that same wording for formula
+    selection. A precedence rule chooses the formula; it never deletes the wording''s
+    output-scale role. This entry governs OUTPUT SCALE only; it never changes which formula is
+    used or which denominator is chosen (average-outstanding denominators are governed by
+    fixed_income.average_amount_outstanding, never by this entry).'
+  rules:
+  - 'Inapplicability guard (check FIRST - two self-disabling conditions): (a) this entry
+    triggers ONLY on percent / percentage-point / pp / pct wording that the question attaches to
+    its requested OUTPUT. Percent or pp units that describe only INPUT data series ("the yields
+    (in percent)", "rates in percentage points", "treat monthly yields as percent values") never
+    count - if the question''s own output request carries no percent/pp wording, this entry does
+    not apply; ignore it entirely. (b) This entry NEVER generalizes to non-percent unit wording:
+    a unit phrase such as "in billions of dollars" or "in millions" attached to a named
+    dimensionless metric (normalized difference, relative difference, percent difference) is NOT
+    an output-scale or formula instruction - it neither changes the metric''s formula nor
+    licenses reporting an unscaled raw difference, and it never licenses multiplying by 100.'
+  - 'Decimal-form wording (check SECOND - two-branch rule; classify every decimal phrase in the
+    output request before applying anything else in this entry): (i) SCALE-CONTRAST request -
+    the output request asks for a rate, ratio, share, growth, or return value "as a decimal
+    value" / "in decimal form" / "output all rate values in decimal form" AND NO
+    percentage-point unit wording is attached to that same output value. The decimal request
+    wins: report the decimal-fraction form; the percent-scale mandate of this entry never
+    applies. A format-illustrating parenthetical (e.g. "(if 12.34 is a percent value, 0.1234 is
+    the decimal value)") is not itself a request for either form - the governing phrase is the
+    one that states which form to report ("as a decimal value" vs "as a percent value").
+    (ii) NUMERAL-FORMAT wording - the SAME output request attaches BOTH percentage-point unit
+    wording AND a decimal phrase ("report the change in percentage points as a decimal"). Then
+    "percentage points" is the UNIT of the answer and the decimal phrase only describes numeral
+    format (print a plain decimal number, no percent sign); the value is reported ON the
+    percentage-point scale and is NEVER divided by 100. A unit instruction (percentage points)
+    always outranks a bare format phrase ("as a decimal") attached to the same value.'
+  - 'Main rule: when the gates above pass, percent/pp wording attached to the requested output
+    ("relative difference in percentage points", "difference/change in percent", "growth rate
+    expressed as a percent", "what percentage of ...") is an output-scale instruction: report
+    the result on the percent/percentage-point scale. This holds EVEN WHEN a formula-precedence
+    rule (e.g. relative_difference_overrides_plain_percentage_points_when_both_present) ALSO
+    consumes the same wording for formula selection. A precedence rule governs ONLY which
+    formula to use; it never strips the wording of its output-scale role, and "the precedence
+    rule consumed the percent/pp wording" is never a valid reason to report the decimal form.'
+  - 'Scale conversion, not blind multiplication: "percent/pp scale" is the scale on which 1
+    means one percent / one percentage point. A dimensionless decimal ratio produced by the
+    formula (e.g. a relative difference of -0.1769) is multiplied by 100 (giving -17.69). A
+    value that is ALREADY on the percent/pp scale (e.g. a direct difference of two rates quoted
+    in percent: 5.20 - 4.25 = 0.95 percentage points, a share change already computed in
+    percent, or a mean of percent-quoted yields) is reported as-is - never multiply an
+    already-percent-scale value by 100 a second time.'
+  - 'Per-value application: in multi-part answers, this entry applies separately to each
+    requested value; only the value(s) whose own output request carries the percent/pp wording
+    are reported on the percent scale. Other requested values in the same answer (correlation
+    coefficients, counts, years, dollar amounts) are never rescaled by this entry.'
+  - 'Check 0 interaction: Check 0''s clause "a percent unit attached to INPUT series never
+    transfers to a derived ratio output" applies ONLY to the units of source data series; it
+    never applies to percent/pp unit phrases in the question''s own output request. Percent/pp
+    wording in the output request IS an explicit percent request for Check 0''s output-scale
+    verification, even when a precedence rule also uses that wording for formula choice. Never
+    cite Check 0''s input-series clause as a reason to ignore percent/pp wording that the
+    question attaches to the requested output itself.'
+  - 'Anti-rationalization: "the decimal form is robust/stable across computation methods" (or
+    any other meta-argument about which candidate is method-insensitive) is never evidence about
+    the requested output scale. Output scale is decided by the question''s own wording alone
+    (the rules above), never by which candidate value is more stable across methods.'
+  do_not_confuse_with:
+  - percent/pp units attached to INPUT data series only (no percent/pp wording on the output
+    request) - those never force percent output; Check 0's input-series clause governs them
+  - scale-contrast decimal-form requests on rate/ratio outputs that carry no percentage-point
+    unit wording ("as a decimal value", "in decimal form") - those defeat the percent-scale
+    mandate; a decimal phrase attached to a percentage-point output is numeral formatting only
+    and never divides the value by 100
+  - non-percent unit wording ("in billions of dollars") - never an output-scale instruction, and
+    never a formula instruction for a named dimensionless metric
+  - formula or denominator choice (governed by the metric's own dictionary entry - e.g.
+    fixed_income.average_amount_outstanding for average-outstanding denominators - and the
+    global precedence rules, never by this entry)
+  validation_checks:
+  - Quote the question phrase that attaches percent/pp wording to the requested OUTPUT. If no
+    such phrase exists (percent/pp wording describes only inputs, or there is no percent/pp
+    wording at all), this entry does not apply and must not be cited in the plan or arbitration.
+  - If the question contains decimal-form wording, classify it under the two-branch rule and
+    record the branch - scale-contrast (no percentage-point unit on the same output; report the
+    decimal form) vs numeral-format (percentage-point unit plus decimal phrase on the same
+    output; the value stays on the percentage-point scale and is not divided by 100).
+  - If a global precedence rule was applied to the same percent/pp wording for formula choice,
+    confirm the final value is still reported on the percent/pp scale, and confirm the
+    precedence rule was NOT cited as a reason for decimal output.
+  - Confirm a value already on the percent/pp scale (e.g. a difference of two percent-quoted
+    rates or a mean of percent-quoted yields) was NOT multiplied by 100 a second time.

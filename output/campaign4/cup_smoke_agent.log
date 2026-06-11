@@ -1,0 +1,9 @@
+2026-06-11 04:48:11,067 INFO httpx: HTTP Request: GET http://127.0.0.1:8810/v1/round/current "HTTP/1.1 200 OK"
+2026-06-11 04:53:51,468 INFO __main__: scored UID0001: correct (1.0 pts)
+2026-06-11 04:53:51,468 INFO httpx: HTTP Request: POST http://127.0.0.1:8810/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 04:53:51,468 INFO __main__: [first-pass] UID0001: CORRECT (tokens_remaining=3)
+2026-06-11 04:55:39,803 INFO __main__: scored UID0003: correct (1.0 pts)
+2026-06-11 04:55:39,803 INFO httpx: HTTP Request: POST http://127.0.0.1:8810/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 04:55:39,804 INFO __main__: [first-pass] UID0003: CORRECT (tokens_remaining=3)
+2026-06-11 04:55:39,804 INFO __main__: round 1 summary: 2/2 correct, tokens_left=3
+2026-06-11 05:03:11,783 INFO __main__: round 1 is RoundStatus.CLOSED; cancelling unfinished work

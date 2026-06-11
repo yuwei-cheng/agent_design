@@ -1,0 +1,41 @@
+child process pid 2203187 exit status already read:  will report returncode 255
+child process pid 2203185 exit status already read:  will report returncode 255
+child process pid 2203184 exit status already read:  will report returncode 255
+child process pid 2203186 exit status already read:  will report returncode 255
+child process pid 2203188 exit status already read:  will report returncode 255
+child process pid 2203189 exit status already read:  will report returncode 255
+child process pid 2203183 exit status already read:  will report returncode 255
+child process pid 2203191 exit status already read:  will report returncode 255
+Model: claude-opus-4-8 | Effort: max | Total: 30 | Pending: 30 | Concurrency: 30
+[1/30] UID0034 ✓  gt='August 1986'         pred='August 1986'       
+[2/30] UID0046 ✓  gt='69%'                 pred='69'                
+[3/30] UID0181 ✓  gt='926'                 pred='926'               
+[4/30] UID0229 ✓  gt='0.0124'              pred='0.0124'            
+[5/30] UID0033 ✓  gt='March 3, 1977'       pred='March 3, 1977'     
+[6/30] UID0054 ✓  gt='1453'                pred='1453'              
+[7/30] UID0235 ✓  gt='0.0063'              pred='0.0063'            
+[8/30] UID0066 ✓  gt='1.967'               pred='1.967'             
+[9/30] UID0239 ✓  gt='0.045'               pred='0.045'             
+[10/30] UID0156 ✓  gt='-1299'               pred='-1299'             
+[11/30] UID0127 ✓  gt='35028267333.33'      pred='35028267333.33'    
+[12/30] UID0090 ✓  gt='56.24'               pred='56.24'             
+[13/30] UID0082 ✓  gt='5.3'                 pred='5.3'               
+[14/30] UID0197 ✓  gt='0.61'                pred='0.61'              
+[15/30] UID0079 ✓  gt='11.73%'              pred='11.73%'            
+[16/30] UID0139 ✓  gt='8309'                pred='8309'              
+[17/30] UID0232 ✓  gt='[1444, 3174]'        pred='[1444, 3174]'      
+[18/30] UID0026 ✓  gt='894'                 pred='894'               
+[19/30] UID0038 ✓  gt='2382'                pred='2,382'             
+[20/30] UID0078 ✓  gt='19.96%'              pred='19.96'             
+[21/30] UID0126 ✓  gt='-0.63'               pred='-0.63'             
+[22/30] UID0208 ✓  gt='0.162'               pred='0.162'             
+[23/30] UID0128 ✓  gt='0.187'               pred='0.187'             
+[24/30] UID0076 ✓  gt='22.80'               pred='22.80'             
+[25/30] UID0091 ✓  gt='0.105'               pred='0.105'             
+[26/30] UID0099 ✓  gt='9732.50 million'     pred='9732.50'           
+[27/30] UID0210 ✓  gt='0.84'                pred='0.84'              
+[28/30] UID0158 ✗  gt='0.55'                pred='-0.55'             
+[29/30] UID0171 ✗  gt='35.11'               pred='35.14'             
+[30/30] UID0014 ✗  gt='997.3 billion'       pred='997.5'             
+
+Done. 27/30 correct. Results written to output/campaign4/unseen_real_c3head_r1.jsonl

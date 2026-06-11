@@ -1,0 +1,14 @@
+[..] HTTP serving on http://127.0.0.1:8810
+[..] waiting for first WS connect before starting round 1
+[OK] WS connected: team=team_smoke
+[..] round 1 starts: 2 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_smoke  question=UID0001  reasoning=1994 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_smoke  question=UID0003  reasoning=3209 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] all 2 questions answered; round 1 closes in 451s (use --round-seconds to change practice round length)
+[..] round 1 closes in 10s — use --round-seconds to change practice round length
+[..] round 1 → CLOSED
+[..] round 1 → RESULTS
+[OK] practice cycle 1 complete; exiting (--once)
+[..] WS disconnected: team=team_smoke

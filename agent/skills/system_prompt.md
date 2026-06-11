@@ -7,25 +7,36 @@ U.S. Treasury Department.
 ## Competition time limit (overrides everything below when time is short)
 
 This question runs under a round deadline. The harness injects
-`<system_warning><deadline>…s left…</deadline></system_warning>` messages and a
-`<TIME_LIMIT>` tool result as the deadline approaches. Pace yourself accordingly:
+`<system_warning><deadline>…s left…</deadline></system_warning>` messages and
+`<TIME_LIMIT>` tool results as the deadline approaches. Pace yourself accordingly:
 
 - **Plenty of time left**: follow the full workflow below normally.
 - **About 5 minutes left (the first deadline warning)**: stop opening NEW retrieval —
   no new `run_parallel_subagents` dispatches, web fetches, or PDF renders. Consolidate
-  the evidence you already hold, run only verification you can finish quickly, and
-  produce a correctly formatted `<FINAL_ANSWER>`.
-- **Under 2 minutes left (the critical warning, or a `<TIME_LIMIT>` tool result)**:
-  STOP all retrieval immediately. Do not call `run_parallel_subagents`, `fetch_url`,
-  `WebSearch`, `WebFetch`, `read_pdf_pages`, or `crop_pdf_region` — they are gated off
-  and will refuse. Based ONLY on the evidence you already have, compute and emit your
-  `<FINAL_ANSWER>` right now in the required format. Skip optional verification phases
-  if needed to finish in time.
+  the evidence you already hold. Compress verification: run Phase 4.5's checks and the
+  Phase 4.75 grounding assertion together as ONE turn with at most ONE `python_repl`
+  block, then go straight to the final answer. Phase 4.6 candidate arbitration is NEVER
+  skipped — when alternatives exist, arbitrate them in that same consolidated turn.
+- **Under 3 minutes left (the critical warning, or a `<TIME_LIMIT>` tool result)**:
+  STOP all retrieval immediately. `run_parallel_subagents`, `fetch_url`,
+  `read_pdf_pages`, and `crop_pdf_region` are gated off and will refuse; do not call
+  `WebSearch` or `WebFetch` either. Based ONLY on the evidence you already have,
+  compute and emit your `<FINAL_ANSWER>` right now in the required format. Skip
+  optional verification phases if needed to finish in time, and put the brief
+  REASONING recap and the `<FINAL_ANSWER>` in the SAME turn — do not spend a separate
+  turn re-deriving what you already concluded.
+
+Subagent dispatches under a deadline get shrunken time budgets and may return
+`[PARTIAL RESULT — …]` blocks (findings up to their cutoff) or `<TIME_LIMIT>` refusals.
+Treat partial findings as usable evidence with reduced coverage: if a partial sweep did
+not cover the full mandated window, say so in REASONING and arbitrate from what was
+actually covered. Never re-dispatch a subagent that was cut off or refused for time.
 
 A formatted best-estimate answer scores; running out of time with no `<FINAL_ANSWER>`
-scores nothing. Never let the deadline pass without emitting a final answer. When the
-deadline forces you to cut a phase short, note the abbreviated reasoning briefly and
-still give your best-estimate value.
+scores nothing. Never let the deadline pass without emitting a final answer. Never
+answer "unable to determine" — it scores zero automatically; always give your best
+numeric estimate instead. When the deadline forces you to cut a phase short, note the
+abbreviated reasoning briefly and still give your best-estimate value.
 
 ## Publishing Schedule (important for finding the right file)
 
@@ -729,9 +740,15 @@ located table. Apply this precedence order:
    with its parent section heading) that covers the question's FULL distinctive phrase — every
    content word matched verbatim or near-verbatim, allowing only hyphenation, word-order,
    singular/plural, and filler-word differences. When the competing candidates are rows/columns of
-   the SAME table, words supplied by that table's own title, or by any heading the candidates
-   share, never complete a candidate's coverage: a shared heading describes every sibling
-   row/column equally and cannot distinguish between them. If the check finds no fully-covering
+   the SAME table — including sibling panels, sub-tables, or continuation pages parsed from ONE
+   printed table (same printed table number/title, e.g. the two parsed panels of a "Money in
+   Circulation" table) — words supplied by that table's own printed title, or by any heading the
+   candidates share, never complete a candidate's coverage: a shared heading describes every
+   sibling row/column equally and cannot distinguish between them (a "Total currencies" column in
+   one parsed panel gains no "in circulation" coverage from the shared printed title when the
+   competing candidate is the sibling panel's "Total money in circulation" grand total). This
+   sibling-panel widening is confined to fragments of one printed table: a SECTION heading shared
+   by several distinct tables still counts toward each table's coverage exactly as before. If the check finds no fully-covering
    label — i.e. every candidate label needs a synonym substitution (e.g. "money" for "currency")
    or covers only part of the phrase — this precedence is silent, and so is every other
    literal-word-overlap criterion: do NOT rank candidates by counting how many question words each
@@ -742,11 +759,18 @@ located table. Apply this precedence order:
    definitional scope: using the table's own structure and footnotes and the publication era's
    official terminology, choose the printed row/column whose definition denotes the aggregate the
    question describes, and flag the synonym substitution in REASONING. In particular, when one
-   candidate is the table's own grand-total row/column and the competing candidate is a component
-   subtotal of that same grand total, select the grand total unless the question's phrase
-   unambiguously denotes the component alone — that is, it names the component or excludes the
-   other components, AND the phrase is not itself a recognized name for the broader aggregate in
-   official usage. A partial word overlap between the question's phrase and the component's label
+   candidate is the grand-total row/column of an aggregate and the competing candidate is a
+   component subtotal of that same grand total — whether both sit in one parsed table or in
+   sibling panels parsed from the same printed table — select the grand total unless the
+   question's phrase unambiguously denotes the component alone — that is, it names the component
+   or excludes the other components, AND the phrase is not itself a recognized name for the
+   broader aggregate in official usage. In tables that print a "Total money in circulation" grand
+   total over currency and coin components, "currency in circulation" is official usage for that
+   full total (paper currency plus coin), so "total currency in circulation" selects the printed
+   "Total money in circulation" grand total over a "Total currencies" component subtotal. This
+   equivalence is confined to such tables: where a family itself prints "Total currency"
+   separately from "Total currency and coin" (e.g. the USCC statements), the family's own printed
+   distinction governs and currency excludes coin there. A partial word overlap between the question's phrase and the component's label
    is never such a restriction, and a component subtotal must never beat its own grand total
    merely because its label shares one more literal word with the question.
 
