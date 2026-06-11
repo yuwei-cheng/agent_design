@@ -28,6 +28,57 @@ trace-cleared as rule-free.
 A second, fable-model 9-round rehearsal is in flight (5/9 rounds: 66/75 = 88% at the time
 of writing); its result appends below when complete.
 
+## What worked, in plain terms
+
+1. **Fixing coin-flips beat chasing new capability.** Most remaining errors weren't
+   questions the agent couldn't solve — they were questions it solved correctly in one
+   run and not the next, because two defensible interpretations existed (which table,
+   which vintage, which unit convention) and the agent picked differently each time.
+   We listed every question where two identical runs disagreed, diagnosed the exact
+   fork in the reasoning from the traces, and wrote a short rule settling that fork.
+   Ten questions went from coin-flip or always-wrong to correct in every run. This is
+   why agreement rose 84%→92-98% — the score got *predictable*, not just higher.
+
+2. **Every rule had to survive an attack before landing.** Each drafted rule was given
+   to independent reviewers whose only job was to break it: find a real question the
+   rule would damage, prove its premise wrong from the corpus, show it can't actually
+   fix its target. Out of 12 candidates, 2 were killed outright and 2 landed only
+   after having a harmful component removed. The rules that survived landed with zero
+   regressions on dev, controls, and the held-out sets. Unverified rules are how past
+   campaigns lost points; verification is cheap by comparison.
+
+3. **Never trust a symptom without reading the trace.** Three "wrong answers" in the
+   first practice round turned out to be auth failures submitted as answers — an
+   infrastructure bug, not a reasoning bug. Two apparent rule regressions turned out
+   to cite no rule text at all (ordinary variance). The discipline "if the trace
+   doesn't cite the new rule, the rule didn't cause it" repeatedly prevented us from
+   reverting good changes or shipping wrong fixes.
+
+4. **Time-boxing was solved by budgeting, not speed.** We didn't make the agent faster;
+   we made it stop retrieving early enough to always finish: retrieval budgets that end
+   before a reserved finalization window, partial results salvaged instead of
+   discarded, and a last-resort timer that submits the best formatted answer ~45s
+   before the deadline. Result: zero missed windows across a full simulated
+   competition, versus a projected ~12% of questions lost.
+
+5. **The scoring feedback loop is worth points.** The cup tells you wrong-or-right the
+   moment you submit. The runner uses that to retry failed questions for free and to
+   spend the (3 total) resubmit tokens on its most-likely-fixable wrong answers —
+   worth roughly +1 to +1.5 under the live token rules.
+
+6. **Assume the practice server lies.** The practice kit diverged from the live rules
+   in ways that would have cost real points (tokens reset per round in practice but
+   not live; practice never rate-limits; practice always scores instantly). We audited
+   every kit rule under the assumption "live may differ", hardened the runner for each
+   divergence, and asked the organizers when the stakes were high — which is how the
+   token rule got caught.
+
+7. **Spend on measurement before spending on builds.** A free offline audit showed our
+   answers already satisfied the stricter cup scorer (no work needed). A $250 fifteen-
+   question probe eliminated one model configuration and justified the full runs. A
+   trace re-analysis killed a planned extractor build that would have cost ~$170 plus
+   permanent per-run cost for ~zero gain.
+
 ## Competition-day configuration (the deliverable)
 
 ```bash
