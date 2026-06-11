@@ -18,7 +18,10 @@ history live in `output/campaign2/CAMPAIGN2_REPORT.md` and `HILLCLIMBING.md`.
 ## Competition (officeqa-cup-kit-v0.1.5)
 
 The cup kit at `officeqa-cup-kit-v0.1.5/` mimics competition day: rounds of 15 questions with
-fixed windows (README: 900s), late submissions rejected, 3 resubmit tokens per round, **immediate
+fixed windows (README: 900s), late submissions rejected, **3 resubmit tokens for the WHOLE
+competition** (organizer-confirmed on Slack 2026-06; the practice server's per-round reset is a
+tester-kit convenience — the runner keeps a competition-wide pool, default ≤1 spend/round,
+uncapped in the final round, env `OFFICEQA_TOKENS_PER_ROUND`/`OFFICEQA_TOTAL_ROUNDS`), **immediate
 correct/wrong feedback in the submit response** (the repair loop in `reference_agent.py` exploits
 this). Run path: `reference_agent.py` → per-question subprocess `agent/run_question.py` →
 `Agent(competition_mode=True, deadline_ts=…)` (deadline pacing: warning at 300s left, critical at

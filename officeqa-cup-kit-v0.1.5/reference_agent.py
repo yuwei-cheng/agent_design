@@ -384,19 +384,64 @@ def alternate_list_format(answer_text: str) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-class _RoundState:
-    """Per-round bookkeeping shared across WS reconnects."""
+class _CompetitionState:
+    """Competition-wide bookkeeping that must survive round transitions.
+
+    ORGANIZER CLARIFICATION (Slack, 2026-06): the 3 resubmit tokens are for
+    the WHOLE competition, shared across all 6 rounds — the practice server's
+    per-round reset is a deliberate tester-kit convenience and does NOT match
+    live. The pool therefore lives here, never resets on round_started, and
+    is synced via min() with every server-reported resubmits_left (a
+    correctly-enforcing live server can only tighten it).
+    """
 
     def __init__(self) -> None:
+        self.tokens_left: int = MAX_RESUBMITS
+
+    def spendable(self, round_num: int, spent_this_round: int) -> int:
+        """Tokens that may still be spent in this round.
+
+        Default policy: at most 1 token per round so early rounds cannot
+        drain the competition-wide pool, uncapped in the final round (nothing
+        left to save for). OFFICEQA_TOKENS_PER_ROUND overrides the per-round
+        cap; OFFICEQA_TOTAL_ROUNDS (default 6, per organizer confirmation)
+        defines which round is final.
+        """
+        cap_env = os.environ.get("OFFICEQA_TOKENS_PER_ROUND")
+        total_rounds = int(os.environ.get("OFFICEQA_TOTAL_ROUNDS", "6"))
+        if cap_env is not None:
+            cap = int(cap_env)
+        elif round_num >= total_rounds:
+            cap = MAX_RESUBMITS
+        else:
+            cap = 1
+        return max(0, min(self.tokens_left, cap - spent_this_round))
+
+
+class _RoundState:
+    """Per-round bookkeeping shared across WS reconnects. Resubmit tokens are
+    proxied to the competition-wide pool (see _CompetitionState)."""
+
+    def __init__(self, comp: _CompetitionState | None = None) -> None:
         # qid -> {answer_text, correct (True/False/None=unknown), accepted, raw,
         #         pending_submit (answer built but not yet accepted on the wire)}
         self.submitted: dict[str, dict] = {}
-        self.tokens_left: int = MAX_RESUBMITS
+        self.comp = comp if comp is not None else _CompetitionState()
         self.repaired: set[str] = set()
+        # Tokens SPENT within this round (drives the per-round budget policy).
+        self.tokens_spent_this_round: int = 0
         # Verdict-channel health, tracked PER QUESTION (a no_op or repair
         # resubmission must not double-count toward the trust threshold).
         self.qids_with_verdict: set[str] = set()
         self.qids_correct: set[str] = set()
+
+    @property
+    def tokens_left(self) -> int:
+        return self.comp.tokens_left
+
+    @tokens_left.setter
+    def tokens_left(self, value: int) -> None:
+        self.comp.tokens_left = value
 
     def record_verdict(self, qid: str, correct: bool | None) -> None:
         if correct is None:
@@ -428,13 +473,20 @@ class _RoundState:
         return not (len(self.qids_with_verdict) >= 5 and not self.qids_correct)
 
     @classmethod
-    def rehydrate(cls, team_status, resubmits_left: int) -> "_RoundState":
+    def rehydrate(
+        cls, team_status, resubmits_left: int, comp: _CompetitionState | None = None
+    ) -> "_RoundState":
         """Rebuild round state from the server's own records after a process
         restart. Without this, a restart mid-round re-solves and resubmits
         every question — superseding answers and burning the token pool blind.
+        The server-reported resubmits_left is the competition-wide truth on
+        live and seeds the global pool.
         """
-        state = cls()
-        state.tokens_left = max(0, min(MAX_RESUBMITS, resubmits_left))
+        state = cls(comp)
+        # min() with the existing pool: on a true process restart the pool is
+        # fresh (3) and the server report wins; mid-process the practice
+        # server's per-round 3 must never refill a partially spent pool.
+        state.comp.tokens_left = max(0, min(state.comp.tokens_left, resubmits_left))
         for pq in getattr(team_status, "per_question", []) or []:
             if pq.submission_id is None:
                 continue
@@ -545,6 +597,12 @@ async def _submit_answer(
         }
         state.record_verdict(question_id, correct)
         local_tokens = state.tokens_left - 1 if costs_token else state.tokens_left
+        if costs_token:
+            state.tokens_spent_this_round += 1
+        # min() with the server report: live reports the competition-wide pool
+        # (authoritative); the practice server resets per round (kit-only
+        # convenience per the organizers) so our global pool stays the binding
+        # constraint there.
         state.tokens_left = max(0, min(local_tokens, resp.tokens_remaining))
         logger.info(
             "[%s] %s: %s (tokens_remaining=%s%s)",
@@ -712,6 +770,10 @@ async def _repair_phase(
         except (CupAPIError, httpx.HTTPError) as e:
             logger.warning("retry-submit %s failed again: %s", qid, e)
 
+    def _tokens_available() -> int:
+        """Spendable now, under the competition-wide pool + per-round policy."""
+        return state.comp.spendable(round_num, state.tokens_spent_this_round)
+
     # Play 1: alternate list formats (token each, no model time).
     # Verdict-driven — requires trusted in-round scoring and an explicit
     # correct=False (never None/unknown). Trust is re-read per item so
@@ -719,7 +781,7 @@ async def _repair_phase(
     for qid, sub in list(state.submitted.items()):
         if not state.verdicts_trusted():
             break
-        if state.tokens_left <= 0 or _remaining() <= 5 or not _active(qid):
+        if _tokens_available() <= 0 or _remaining() <= 5 or not _active(qid):
             break
         if sub["correct"] is not False or not sub["accepted"] or qid in state.repaired:
             continue
@@ -747,10 +809,11 @@ async def _repair_phase(
                 continue
             if sub["accepted"]:
                 # Verdict-driven resubmission: only on an explicit wrong verdict
-                # from a trusted scoring channel, and only with tokens left.
-                # correct=None (unknown verdict) is never repaired — superseding
-                # an answer we cannot evaluate is strictly worse than keeping it.
-                if not verdicts_ok_now or sub["correct"] is not False or state.tokens_left <= 0:
+                # from a trusted scoring channel, and only within the round's
+                # token budget. correct=None (unknown verdict) is never repaired
+                # — superseding an answer we cannot evaluate is strictly worse
+                # than keeping it.
+                if not verdicts_ok_now or sub["correct"] is not False or _tokens_available() <= 0:
                     continue
             cands.append(qid)
         # Unanswered (never accepted) first — their submission is free and
@@ -768,7 +831,7 @@ async def _repair_phase(
             if not _active(qid) or _remaining() < _REPAIR_MIN_SECONDS:
                 return
             sub = state.submitted[qid]
-            if sub["accepted"] and state.tokens_left <= 0:
+            if sub["accepted"] and _tokens_available() <= 0:
                 return
             state.repaired.add(qid)
             q = questions_by_id[qid]
@@ -798,13 +861,13 @@ async def _repair_phase(
             if sub["accepted"] and _scorer.is_same_answer(ans.answer, sub["answer_text"]):
                 logger.info("repair(re-solve) %s reproduced the same answer; not resubmitting", qid)
                 return
-            if sub["accepted"] and (state.tokens_left <= 0 or not state.verdicts_trusted()):
+            if sub["accepted"] and (_tokens_available() <= 0 or not state.verdicts_trusted()):
                 # Re-checked AFTER the multi-minute solve: concurrent repairs may
-                # have drained the pool, or late verdicts may have tripped the
-                # trust gate. Never resubmit past either limit.
+                # have drained the round budget, or late verdicts may have
+                # tripped the trust gate. Never resubmit past either limit.
                 logger.info(
-                    "repair(re-solve) %s: not resubmitting (tokens_left=%s, verdicts_trusted=%s)",
-                    qid, state.tokens_left, state.verdicts_trusted(),
+                    "repair(re-solve) %s: not resubmitting (round budget=%s, pool=%s, verdicts_trusted=%s)",
+                    qid, _tokens_available(), state.tokens_left, state.verdicts_trusted(),
                 )
                 return
             try:
@@ -825,6 +888,9 @@ async def _run_agent(base_url: str, team_token: str) -> None:
     active_round_num: int | None = None
     active_question_ids: set[str] = set()
     round_states: dict[int, _RoundState] = {}
+    # ONE resubmit-token pool for the whole competition (organizer-confirmed;
+    # the practice server's per-round reset is a tester-kit convenience).
+    comp = _CompetitionState()
 
     def _is_round_active(round_num: int, question_id: str) -> bool:
         return active_round_num == round_num and question_id in active_question_ids
@@ -889,11 +955,11 @@ async def _run_agent(base_url: str, team_token: str) -> None:
         if state is None:
             try:
                 status = await cup.get_team_status()
-                state = _RoundState.rehydrate(status, rnd.resubmits_left)
+                state = _RoundState.rehydrate(status, rnd.resubmits_left, comp)
             except Exception as e:
                 logger.warning("team-status rehydration failed (%s); starting cautious fresh state", e)
-                state = _RoundState()
-                state.tokens_left = max(0, min(MAX_RESUBMITS, rnd.resubmits_left))
+                state = _RoundState(comp)
+                comp.tokens_left = max(0, min(comp.tokens_left, rnd.resubmits_left))
             round_states[rnd.round_num] = state
         logger.info("Resuming active round %s (%s questions, %s already submitted)",
                     rnd.round_num, len(rnd.questions), len(state.submitted))
@@ -924,9 +990,11 @@ async def _run_agent(base_url: str, team_token: str) -> None:
                             logger.info("duplicate round_started for active round %s — ignoring", ev.round_num)
                             continue
                         await _cancel_and_wait()
-                        # Fresh round → fresh bookkeeping (tokens and submissions
-                        # reset server-side each round).
-                        round_states[ev.round_num] = _RoundState()
+                        # Fresh round → fresh per-round bookkeeping. The token
+                        # pool deliberately does NOT reset: live tokens are
+                        # competition-wide (the practice server resetting to 3
+                        # each round is kit-only behavior).
+                        round_states[ev.round_num] = _RoundState(comp)
                         if ev.opens_at is not None:
                             now = datetime.datetime.now(tz=ev.opens_at.tzinfo)
                             wait_s = (ev.opens_at - now).total_seconds()
