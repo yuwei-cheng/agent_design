@@ -293,6 +293,14 @@ this precedence order (highest first):
    value from the EARLIEST edition that prints it (subject to the cross-edition consensus rule
    below and the 4c/4d carve-outs). Never reconstruct a single period's value by differencing
    cumulative figures across editions — revisions between editions contaminate such differences.
+   Within-edition reconciliation is DIFFERENT from that prohibition and is MANDATORY during this
+   assembly (and during rule-6 assembly): before committing any contributing edition's monthly
+   cells to the assembled series, test them against that SAME edition's own printed
+   to-date/cumulative row whenever its table prints one and the back-out is computable from that
+   edition's parsed table alone — see the mandatory-activation clause of the cross-edition
+   consensus rule below for the activation conditions and inapplicability guards. The test uses
+   only one edition's printed cells, so the cross-edition differencing prohibition in the
+   preceding sentence never excuses skipping it.
    When no edition prints a figure for the exact requested sub-period (the series is published
    only as one to-date/cumulative snapshot per issue), proceed by question type:
    - **Level/total questions** ("what was X for/in/through period P"): use the as-printed
@@ -372,6 +380,72 @@ this precedence order (highest first):
    - the question does not pin that edition and does not ask for the latest bulletin/table.
    Tie-break by internal consistency of the SAME edition (cell vs its own printed totals or
    companion tables), never by counting how many editions reprint a value.
+   **Mandatory activation during cross-edition assembly (within-edition FY-to-date
+   reconciliation).** When monthly values are assembled across editions (vintage rules 5-6), this
+   consensus rule is not a passive tie-breaker: its internal-contradiction trigger must be
+   actively TESTED for every contributing edition whose table block prints a to-date or
+   cumulative row covering the contributed months (e.g. a "Fiscal 19XX to date" row beneath the
+   monthly rows — match such rows by position and form even when OCR garbles the label) AND
+   whose parsed table prints every other month of that to-date window. Back out each contributed
+   month implied by that SAME edition's to-date row minus its other printed monthly cells in the
+   to-date window, and compare to the printed monthly cell, using a rounding tolerance of ~1
+   unit per printed cell entering the back-out (e.g. a back-out from a to-date row minus two
+   monthly cells tolerates a gap of ~3 — never apply a flat ±1 to a many-cell back-out). The
+   back-out uses only ONE edition's printed cells — vintage rule 5's prohibition on differencing
+   cumulative figures ACROSS editions never excuses skipping it — and the backed-out number is a
+   DETECTOR only: it is never itself adoptable as a value (printed-total reconciliation, item 1
+   of this section); any adopted value must be a printed cell. When the edition's parsed panel
+   omits any month of the to-date window, the back-out is not computable from that edition
+   alone: the check is simply INAPPLICABLE for that edition (the first print stands) — never
+   complete the window with cells from other editions, and never treat the gap left by the
+   missing months as a contradiction.
+   - Back-out matches the printed cell within that tolerance: the first print stands; later
+     editions printing a different value remain ordinary later revisions that assembly never
+     adopts (the 4a/5 first-print default is unchanged).
+   - Back-out contradicts the printed cell beyond that tolerance, AND every later edition that
+     reprints the month prints the SAME different value (at least one such edition), AND the
+     back-out supports that later value within the same tolerance: check the four gates at the
+     top of this rule; when they all hold, adopt the later-edition consensus value. Worked
+     example: Table FFO-3 "On-budget and Off-budget Outlays by Agency" in
+     treasury_bulletin_1987_03 first-prints "The judiciary" Dec 1986 = 113, but that same
+     edition's "Fiscal 1987 to date" row (265) minus its own printed Oct (73) and Nov (73)
+     implies 119, contradicting 113 by 6 (three cells entered the back-out, so tolerance ~3);
+     four later editions (1987_06, 1987_09, 1987_12, 1988_03) all print 118, the back-out
+     supports 118 within rounding (|119 - 118| = 1), and 113 → 118 is a single-digit
+     substitution → adopt the printed 118 (never 119, the unprintable back-out).
+   - **Named losing rationalization (forbidden):** "the consensus value appears only in editions
+     published after the first print, so it is a later revision, and vintage rules 4a/5 say do
+     not adopt later revisions → keep the first print" (the exact reasoning that kept Dec 1986
+     = 113 above). Within this check, first-print preference governs genuine revisions of
+     internally CONSISTENT first prints; once the same edition's own to-date arithmetic
+     contradicts its cell and the gates hold, the singleton first print is an OCR/typesetting
+     artifact, and adopting the consensus printed value is REQUIRED by this rule — it is an
+     application of first-print sourcing to a misprinted cell, not a violation of first-print
+     preference.
+   - Inapplicability guards: (a) different-basis to-date rows — disable the check for a table
+     ONLY when that table itself carries a footnote stating that its monthly figures do not add
+     to the cumulative for a STRUCTURAL reason (e.g. budget reclassification or a coverage
+     change); the generic front-matter note "Details of figures may not add to totals because
+     of rounding" is a rounding note, NOT such a footnote, and never disables the check. A
+     contradiction appearing in EVERY month of the window does NOT indicate a different basis —
+     a single corrupted cell shifts every month's back-out by the same delta (in the worked
+     example, the Oct, Nov, and Dec back-outs are all off by 6) — so before concluding the row
+     is on a different basis, test whether substituting the qualifying later-edition consensus
+     value for the suspect cell reconciles the window within tolerance (in the worked example,
+     73 + 73 + 118 = 264 vs 265 reconciles, confirming the basis is fine and the cell is the
+     artifact); (b) a contradiction with NO qualifying later consensus (no later edition
+     reprints the month, later editions disagree among themselves, or the later value fails the
+     digit-edit-distance-1 gate) never changes the value by THIS check — keep the first print
+     and flag the discrepancy in working notes (this never blocks item 1's PDF-scan repair of a
+     cell shown to be a parse artifact); (c) a later value carrying an "r" flag or a "final
+     figures" footnote is governed by the publisher-flagged-revision rule (item 4 of this
+     section), never by this check; (d) for spans sourced from a single bulletin (vintage rule
+     4a) this activation clause adds nothing beyond printed-total reconciliation (item 1), and
+     it never converts a ledger series into the settled-value class (vintage rule 4c): absent a
+     within-edition contradiction, later-edition agreement on a different value remains
+     insufficient to displace a first print.
+   When any contributed cell fails the back-out test, record in REASONING which edition, the
+   back-out arithmetic, and the resolution.
 
 3. **Within-pinned-edition revised-basis rows.** When a question-pinned bulletin prints two rows
    for the same period — one on the original reporting basis and one footnoted as "final figures"

@@ -649,12 +649,25 @@ entries:
   rules:
   - Number of years is the elapsed interval, not necessarily the count of data points. From year A to year B generally
     uses B - A years.
+  - 'Endpoint month inheritance: when the span names a calendar month on exactly one endpoint
+    and a bare year on the other - e.g. "from <Month> <Year1> to <Year2>" - and the source
+    series is monthly or quarterly, the bare-year endpoint inherits the named month (select
+    <Month> in the bare year) with n = Year2 - Year1; call lookup_terminology with
+    "month-anchored range endpoint" and follow time_period.month_anchored_range_endpoint, which
+    governs this case. Bare "to <Year2>" is not "end of <Year2>": a December/year-end endpoint
+    requires explicit end-of-year wording or that the month-anchored series itself has only
+    annual/year-end data for that year; a paired annual series (e.g. annual GDP in a ratio)
+    never re-anchors the endpoint.'
   do_not_confuse_with:
   - arithmetic average growth rate
   - total percent change
   validation_checks:
   - Confirm beginning value, ending value, and elapsed years.
   - Beginning and ending values should be positive for standard CAGR.
+  - For spans naming a month on exactly one endpoint (e.g. "from <Month> <Year1> to <Year2>"),
+    confirm the bare-year observation month equals the named month whenever the bare-year
+    source prints that month, and record any December/year-end candidate as rejected per
+    time_period.month_anchored_range_endpoint.
 - id: growth_compounding.annualized_return
   canonical_term: annualized return
   category: growth_compounding
@@ -1665,6 +1678,14 @@ entries:
     deflate_to_base_period: real_value = nominal_value / (price_index_current / price_index_base)
   rules:
   - Use the price-index direction carefully; do not invert the ratio.
+  - 'When the question''s inflation-correction clause names the index series "for <Period X>"
+    (one named year or month), <Period X> is the TARGET period: use
+    convert_original_to_target_period with the CPI of Period X as price_index_target and each
+    value''s own-period CPI as price_index_original. deflate_to_base_period applies ONLY when
+    the question explicitly asks for values expressed in the index''s own base period; a
+    parenthetical that merely identifies the series'' published base (e.g. "CPI-U index
+    (1982-84=100 base)") describes the SERIES, not the requested output unit, and never
+    activates deflate_to_base_period. See transformation.inflation_target_base.'
   do_not_confuse_with:
   - nominal dollars
   validation_checks:
@@ -1975,6 +1996,10 @@ entries:
   priority: high
   aliases:
   - month-anchored growth span
+  - month-anchored range endpoint
+  - month_anchored_range_endpoint
+  - endpoint month inheritance
+  - month inheritance
   - growth from a named month to a year-only endpoint
   - under-specified growth endpoint
   meaning: Consistency convention for growth/CAGR computations that are annualized (divided or
@@ -1984,21 +2009,65 @@ entries:
   - The elapsed time between the chosen start and end observations must equal the year count used
     to annualize (the N in "per year over N years" or in (end/start)^(1/N)). A fractional-year
     span combined with an integer year count is internally inconsistent and must be flagged.
-  - When the data are monthly and one endpoint is anchored to an explicit named calendar month
-    while the other is given only as a bare year, prefer the reading that uses the SAME calendar
-    month in the bare-year endpoint's year, so the span is a whole number of years. This extends
-    the year-over-year same-month convention to multi-year spans. Other readings (such as
-    end-of-calendar-year) are secondary cross-checks unless the question or source wording
-    explicitly calls for them.
+  - 'Month inheritance (main rule): when the data are monthly or quarterly and exactly one
+    endpoint of the span names a calendar month while the other endpoint is a bare year - most
+    commonly "from <Month> <Year1> to <Year2>", but equally "from <Year1> to <Month> <Year2>" -
+    the bare-year endpoint INHERITS the named month: select the named month in the bare-year
+    endpoint, so the endpoints are month-aligned and the span is the whole number
+    n = Year2 - Year1 (end year minus start year) used to annualize. This extends the
+    year-over-year same-month convention to multi-year spans. The question does NOT need to
+    restate the month at the bare endpoint; rejecting the inherited-month reading because the
+    question "would have to say to <Month> <Year2>" is itself the arbitration error this entry
+    exists to block.'
+  - 'Year-end anti-rationalization: bare "to <Year2>" is NOT end-of-year wording. A December or
+    year-end endpoint applies ONLY when the question literally says "end of <Year2>",
+    "December <Year2>", or "<Year2> year-end", or when the end-year source is annual or
+    year-end-only. Glossing bare "to <Year2>" as denoting the year-end is never valid evidence
+    about the endpoint.'
+  - 'Auxiliary annual series anti-rationalization: when the month-anchored series is paired in a
+    ratio or comparison with an annual-only auxiliary series (e.g. BEA annual nominal GDP asked
+    for "across those same years"), the annual series NEVER re-anchors the month-anchored
+    endpoint to year-end; "December is consistent with the full-year <Year2> value of the other
+    series" is not evidence about the endpoint. Use the same n = Year2 - Year1 for every series
+    in the ratio - the annual auxiliary series simply uses its <Year1> and <Year2> annual
+    observations.'
+  - 'Inapplicability guard: the inherited-month reading applies only when the bare-year source
+    actually prints an observation for the inherited month in the bare year. If those data are
+    annual or year-end-only (no monthly/quarterly observations), use the printed annual/year-end
+    observation - this entry never licenses interpolating a missing month or rejecting the only
+    printed candidate.'
   - When the question explicitly dates both endpoints (month and year), use the stated dates and
     derive the annualization year count from the actual elapsed time; consistency preferences
     never override question-stated dates.
+  - 'Worked exemplar (the arbitration this entry decides): for foreign holdings "from March 2003
+    to 2012" read from TABLE OFS-2 "Estimated Ownership of U.S. Treasury Securities" (column
+    "Foreign and international"), the endpoint is the Mar 2012 cell - NOT the Dec 2012 cell -
+    and n = 9 applies to both the holdings CAGR and the paired BEA nominal-GDP CAGR. The June
+    and September 2013 editions print Mar 2012 = 5,147.6 and Dec 2012 = 5,573.8; the December
+    2013 edition prints revised values for the same cells (Mar 2012 = 5,145.1 and Dec 2012 =
+    5,571.5) - a Flow of Funds revision, not a contradiction, and either vintage of the Mar
+    2012 cell yields the same rounded answer. Caution: the parsed .txt of this table in
+    treasury_bulletin_2013_09 is one-row column-shifted in this column (it prints 5,006.9 on
+    the Mar 2012 row); verify cells against the PDF page and the internal sum check (Total
+    privately held = sum of its component columns).'
   do_not_confuse_with:
-  - end-of-calendar-year endpoint (applies when the question says "end of <year>" or the series
-    is annual / year-end)
+  - explicit end-of-year wording ("end of <Year2>", "December <Year2>", "<Year2> year-end") -
+    that wording states the endpoint; this entry never reinterprets it
+  - spans with no month anywhere ("from 2003 to 2012") - annual calendar/fiscal-year conventions
+    govern; this entry is silent
+  - annual-only or year-end-only bare-year sources (the printed annual/year-end observation is
+    the endpoint; see the inapplicability guard)
   validation_checks:
   - Confirm the elapsed time implied by the chosen start and end observations equals the year
     count used in the annualization.
+  - If exactly one endpoint of the span names a calendar month (e.g. "from <Month> <Year1> to
+    <Year2>"), quote the span wording; when the bare-year source prints an observation for the
+    inherited month, confirm that observation is the selected endpoint and record the
+    December/year-end cell as a REJECTED candidate in Phase 4.6 with this entry cited as the
+    deciding rule.
+  - Confirm no candidate was chosen on the grounds that bare "to <Year2>" denotes the year-end,
+    or that a December endpoint is consistent with an auxiliary annual series - both are named
+    invalid rationalizations under this entry.
 - id: operation.percent_difference
   canonical_term: percent difference
   category: operation
@@ -2626,3 +2695,480 @@ entries:
     precedence rule was NOT cited as a reason for decimal output.
   - Confirm a value already on the percent/pp scale (e.g. a difference of two percent-quoted
     rates or a mean of percent-quoted yields) was NOT multiplied by 100 a second time.
+- id: transformation.inflation_target_base
+  canonical_term: inflation correction using a price index named "for <Period X>"
+  category: transformation
+  priority: high
+  aliases:
+  - correcting the calculated sums for inflation
+  - correcting for inflation by using the CPI for a named year
+  - correcting for inflation using the annual average BLS CPI-U for a stated year
+  - adjusting the sums for inflation using the CPI for <year>
+  - inflation-corrected using the CPI-U for <year>
+  meaning: 'Direction convention for inflation-correction clauses that name ONE period after the
+    price-index series: "correcting the calculated sums for inflation by using the annual
+    average BLS CPI-U ... for <Period X>" names <Period X> (a year or a calendar month) as the
+    TARGET BASE PERIOD of the conversion - express every value in Period-X dollars. A Period-X
+    value is unchanged (its ratio is CPI_X/CPI_X = 1); a Period-Y value converts BY THE RATIO
+    CPI_X / CPI_Y. Naming a single CPI period fixes the BASIS of the conversion; it is never a
+    restriction to a single index value: the conversion ratio inherently requires each data
+    period''s own CPI as denominator, so fetching CPI_Y for every other data period is REQUIRED
+    by the clause, not forbidden by it.'
+  formulas:
+    other_period_value_to_periodX_dollars: value_in_periodX_dollars = value_periodY * CPI_periodX / CPI_periodY
+    periodX_value_unchanged: value_in_periodX_dollars = value_periodX (when Period X is itself one of the data periods)
+  rules:
+  - 'Inapplicability guard (check FIRST): this entry triggers ONLY when the question contains an
+    explicit inflation-correction clause (correct/adjust for inflation, CPI-adjusted, real or
+    constant dollars) whose named instrument is a price-index LEVEL series "for <Period X>".
+    Two hard exclusions: (1) a published inflation RATE or year-over-year percent change named
+    "for <period>" (e.g. "applying the official BLS CPI-U year-over-year inflation rate for
+    calendar month November 1969") is a multiplier instrument governed by
+    value_unit.published_rate_precision, NEVER by this entry - rate/percent-change wording does
+    not trigger it, and this entry''s Period-X-unchanged prescription must never be applied to
+    such questions; (2) a sibling question over the SAME tables WITHOUT inflation wording (e.g.
+    the nominal absolute-percent-change variant of the same monthly sums) is NEVER
+    inflation-adjusted - the value_unit.nominal_dollars default stands and this entry must not
+    be cited for it. If the question itself spells out the arithmetic (e.g. "divide each sum by
+    the 1953 index" or "express in 1982-84=100 terms"), follow the stated arithmetic; this
+    entry only interprets the un-spelled "for <Period X>" clause.'
+  - 'Main rule: <Period X> is the target base period. Convert every data period''s value by
+    CPI_X / CPI_own_period (a Period-X value is unchanged, ratio = 1; if Period X is not itself
+    among the data periods, every value converts), and only then apply the requested statistic
+    (absolute difference, regression, etc.) to the Period-X-dollar values.'
+  - 'CPI granularity follows the question''s series wording: "annual average ... CPI-U" means
+    one annual-average value per data year; "monthly CPI-U" or a month-named period ("March
+    2003 dollars", "for calendar month June 1979") means each data month''s own monthly value.
+    Never collapse distinct data months onto one annual value when the question is
+    month-grained, and never substitute annual averages for named months.'
+  - 'The single-index-division reading is always wrong: dividing ALL values by the one named
+    index value (value * 100 / CPI_X - the deflate_to_base_period shape) does not correct any
+    value for inflation relative to another. It applies one identical multiplier to every
+    value, merely re-expressing the nominal figures in the index''s OWN base-period dollars
+    (e.g. 1982-84=100), a currency unit the question never named. The rationalization "the
+    question names ONLY the Period-X CPI, so the single named factor must be applied to all
+    retrieved values and a Period-Y CPI is not permitted" is exactly this error: the conversion
+    carve-out''s "single named factor" language refers to a single named BASIS period, and
+    converting each value by CPI_X / CPI_own IS the standard single-named-basis operation it
+    sanctions. Plural wording ("correcting the calculated sumS") states that every sum must end
+    up in Period-X dollars; it is not evidence for the one-divisor reading.'
+  - 'Pinned-source precision: take ALL CPI values (the target period AND each data period) from
+    the question-pinned source at its printed precision - never substitute near-identical
+    values from another publication (e.g. if the pinned Minneapolis Fed page prints 1953 =
+    26.8, never swap in another source''s 26.7; conversely, if the question pins BLS directly,
+    use the BLS printed value even where another source differs), never average across sources,
+    and never estimate the document-side sums: under time pressure re-use the already-extracted
+    monthly sums rather than approximating them.'
+  - 'Worked example (Treasury Bulletin defense-expenditure family; illustrative - always
+    recompute from the actually located tables and the actually pinned CPI source, since other
+    questions will differ in periods, granularity, and pinned source): the monthly sums come
+    from "Table 2.- Expenditures by Major Classifications" (column "National defense and
+    related activities", treasury_bulletin_1954_02.txt) and "Budget Expenditures Classified as
+    General, by Major Functions" (column "National defense", treasury_bulletin_1941_01.txt);
+    with sums S_1953 = 44,463 and S_1940 = 2,602 and the clause "...for 1953", the correct
+    computation is |44,463 - 2,602 * (26.8/14.0)| = 39,482.03 (millions of 1953 dollars) - NOT
+    |44,463 - 2,602| * 100/26.8 = 156,197.76 (1982-84-base dollars, wrong unit).'
+  do_not_confuse_with:
+  - a published inflation RATE or year-over-year percent change named "for <period>" (e.g. "the
+    official CPI-U year-over-year inflation rate for November 1969") - that is the multiplier
+    instrument governed by value_unit.published_rate_precision; this entry covers index-LEVEL
+    series wording only and never overrides that entry's rate handling
+  - deflate_to_base_period rebasing (value_unit.cpi_adjustment) - dividing by the index is
+    correct ONLY when the question explicitly asks for values expressed in the index's own base
+    period (e.g. "in 1982-84=100 terms"); a "for <Period X>" inflation-correction clause never
+    asks for that, and a parenthetical that merely identifies the series' published base
+    ("CPI-U index (1982-84=100 base)") describes the SERIES, not the requested output unit
+  - the nominal sibling question over the same tables (no inflation wording) - never adjusted;
+    governed by value_unit.nominal_dollars
+  - per-period factor wording ("for the corresponding/respective years", "for those years",
+    "each year's CPI") - by itself it names no basis period and only directs RETRIEVAL of each
+    period's own CPI value (the pairing rule governs retrieval); but when the question
+    SEPARATELY names the basis via its output unit ("in <X> dollars", "constant <X> dollars",
+    "real <X> dollars"), this entry's target-base conversion applies with that named period as
+    Period X
+  validation_checks:
+  - Quote the question's inflation-correction clause and record <Period X> as the target base
+    period in the plan before any computation.
+  - Confirm one CPI value was retrieved for EVERY distinct data period in the question, at the
+    question's stated granularity (annual average vs monthly), all from the question-pinned
+    source - if only the Period-X index was fetched, the conversion cannot be formed; fetch the
+    missing period(s) instead of falling back to single-index division.
+  - If Period X is among the data periods, confirm its value entered the final statistic
+    unchanged and every other period's value was multiplied by CPI_X / CPI_own_period; if
+    Period X is not among the data periods, confirm EVERY value was converted by CPI_X /
+    CPI_own_period.
+  - If a candidate equal to value * 100 / CPI_X (or any identical-divisor-on-all-values
+    variant) was surfaced, confirm it appears as a REJECTED candidate in Phase 4.6 with this
+    entry cited as the deciding rule.
+- id: scope.department_total
+  canonical_term: department-level spending total
+  category: scope
+  priority: high
+  aliases:
+  - highest spending department
+  - highest spending federal department
+  - highest spending U.S. Federal Department
+  - highest spending U.S Federal Department
+  - highest-spending department
+  - amount spent
+  - amount spent by the highest spending U.S. Federal Department
+  - amount spent by a federal department
+  - spending by a federal department
+  - federal department spending
+  - department-level spending
+  - department-level expenditures
+  - expenditures by agencies
+  - spent by the Defense Department
+  - Defense Department spending
+  meaning: 'Aggregation-scope convention for the 1950s-1960s bracketed-header by-agency
+    expenditures family - "Table 2.- Expenditures by Agencies" "(In millions of dollars)" under
+    "BUDGET RECEIPTS AND EXPENDITURES" (first print treasury_bulletin_1956_08; the family runs
+    through circa treasury_bulletin_1968_01): when a question asks for the amount spent by a
+    U.S. federal DEPARTMENT (a named executive department, or the department selected by a
+    superlative such as "the highest spending U.S Federal Department") and that table prints
+    the department as TWO OR MORE sub-columns grouped under the department''s own bracketed
+    parent header with NO printed department-total cell, the department''s figure is the SUM of
+    ALL its printed sub-columns - never the largest printed sub-column alone. Anchor instance:
+    the family prints "Defense Department > Military functions | Defense Department > Civil
+    functions | Defense Department > Undistributed foreign transactions" and splits the
+    Treasury Department into "On public debt", "On refunds of taxes", and "Other", with no
+    department-total column for either. Defense FY1955 = 35,532 + 548 + 0 ("-" counts as zero)
+    = 36,080 - the department''s spending; 35,532 is only its "Military functions" component.
+    This entry is SILENT for the modern flat-column outlays-by-agency family ("TABLE FFO-3 -
+    On-Budget and Off-Budget Outlays by Agency" and related FFO tables) - see inapplicability
+    guard (e).'
+  rules:
+  - 'Trigger gate (check FIRST): apply ONLY when (a) the question''s spending / expenditures /
+    outlays SUBJECT is a U.S. federal department - named directly, or chosen by a
+    ranking/superlative over departments - AND (b) the governing table belongs to the 1956-1968
+    bracketed-header "Expenditures by Agencies" family and prints that department as multiple
+    sub-columns under a parent department header (including this family''s own parse variants,
+    e.g. duplicate parsed column names such as "Defense Department" and "Defense Department.1"
+    in treasury_bulletin_1968_01) with no printed department-total cell. If the table DOES
+    print a department-total cell, use that printed total (the printed-total preference applies
+    at the correct, department-level scope). If the department appears as a single printed
+    column, this entry adds nothing.'
+  - 'Main rule (within this family): the department-level figure is the sum of ALL the
+    department''s printed sub-columns - dash "-" and "*" cells count as zero, and negative
+    sub-column values (e.g. monthly "Undistributed foreign transactions" entries) are included
+    with their sign. In this family, reporting the largest sub-column as "the department" is a
+    truncation error, even though that cell is the largest directly-printed value.'
+  - 'Ranking/superlative use: when the question ranks departments ("highest spending"), every
+    multi-column department enters the ranking as its summed department total, and the
+    reported amount is that summed total. Rank only department-labeled groups - "Independent
+    offices", "Funds appropriated to the President", "General Services Administration",
+    "Housing and Home Finance Agency", and "District of Columbia" are not executive
+    departments.'
+  - 'Anti-rationalization (within this family; each of these was a recorded losing rationale
+    and is never valid here): (a) "Defense Department - Military functions is the
+    conventional/standard agency line for the Department of Defense in federal budget
+    classification" - outside-corpus budget conventions never shrink a department of this
+    family to one printed sub-column; the printed parent header defines the department''s
+    scope. (b) "prefer the directly-printed value" - the printed-figure grounding preference
+    governs WHICH table/edition/series is read; it never licenses reporting a component cell
+    in place of the department the question asked about. (c) "civil functions are a distinct
+    civil-works appropriation administered separately" - administrative-separation arguments
+    never remove a sub-column printed under the department''s own header from the department''s
+    total.'
+  - 'Column-shift warning (parse misalignment inside this family): the parsed header and the
+    data rows of Table 2 can be MISALIGNED. In treasury_bulletin_1958_10 the header prints a
+    third Defense column "Defense Department > Unnamed: 3_level_1", but the data rows are
+    shifted one column LEFT from that position onward: the FY1955 value printed under it
+    (1,993) is the Health, Education, and Welfare Department''s figure, each later value
+    belongs to the next group over (e.g. the "State Department" column holds Treasury''s
+    on-public-debt 6,370), and the final "District of Columbia" cell is nan. In that edition
+    Defense FY1955 = Military 35,532 + Civil 548 = 36,080; NEVER add the 1,993. Column
+    membership is decided by the PRINTED parent bracket of the table resolved from the
+    cleanest edition of the family (e.g. treasury_bulletin_1956_08, whose 1955 row prints
+    Military 35,532 | Civil 548 | Undistributed "-" | HEW 1,993) or from the page image -
+    never by the parsed header string alone. A candidate sub-column value that equals the NEXT
+    group''s figure in a cleaner edition is a shift artifact and must be re-assigned before
+    summing.'
+  - 'Inapplicability guards - this entry is SILENT when: (a) the question names a component or
+    sub-function ("military functions of the Defense Department", "Treasury expenditures on
+    the public debt", "interest on refunds of taxes") - the named component column wins; (b)
+    the question prescribes the reporting structure or figure variant ("using the reporting
+    structure in which Air Force expenditures were still charged to Army appropriations",
+    "figures that include both budgetary and trust-fund flows") - the question''s own wording
+    governs the operands; (c) the question gives an explicit aggregation instruction over
+    listed agencies ("sum only the agency-specific outlay entries", "across all listed
+    agencies except ...") - follow that instruction exactly, and never use this entry to add
+    or drop agencies from the prescribed list; (d) a department name appears only as the
+    SOURCE/publisher of the data ("according to the U.S. Department of the Treasury",
+    "reported by the U.S. Department of the Treasury", "established under the U.S. Department
+    of Treasury") - a source attribution is not a spending subject and never triggers this
+    entry; (e) the governing table is the modern flat-column outlays-by-agency family ("TABLE
+    FFO-3 - On-Budget and Off-Budget Outlays by Agency" and related FFO tables) - this entry
+    NEVER applies there. In that family each column label is a separate budget-agency line
+    even when the label embeds a department name plus a qualifier, and the demonstrated
+    convention is that "Department of Defense" is answered by the single "Department of
+    Defense, military" line ALONE - "Corps of Engineers" and "Other Defense, civil programs"
+    print as separate agencies and are never summed into Defense. The Treasury split lines
+    ("Department of the Treasury, interest on debt securities (gross)" / "Department of the
+    Treasury, other") are likewise outside this entry''s scope - selection among flat agency
+    lines there is governed by the question''s wording and the label-match rules, never by
+    this entry.'
+  do_not_confuse_with:
+  - the by-FUNCTION classification table of the same bulletins ("Table 3.- Expenditures by
+    Functions") - "national security" / "major national security" is a functional category
+    (it includes atomic energy, mutual security, stockpiling), not a department, and never
+    answers a department question
+  - a single sub-function column such as "Defense Department > Military functions" (a
+    component of the department, not the department, WITHIN the 1956-1968 bracketed-header
+    family only)
+  - non-department column groups of the by-agency table ("Independent offices", "Funds
+    appropriated to the President", "General Services Administration", "Housing and Home
+    Finance Agency", "District of Columbia")
+  - the modern "TABLE FFO-3 - On-Budget and Off-Budget Outlays by Agency" flat-column family -
+    its labels ("Department of Defense, military", "Department of the Treasury, interest on
+    debt securities (gross)", "Department of the Treasury, other", "Other Defense, civil
+    programs", "Corps of Engineers") are separate budget-agency lines, not sub-columns under a
+    parent department header; this entry never sums them and is silent there
+  - department names used as data-source attribution ("according to the U.S. Department of
+    the Treasury") - not a spending subject
+  - 'questions with explicit aggregation or reporting-structure instructions - the question''s
+    instruction governs, never this entry'
+  validation_checks:
+  - Quote the printed table title and the parent department header showing the sub-column
+    grouping (e.g. "Table 2.- Expenditures by Agencies" with "Defense Department > Military
+    functions | Civil functions | Undistributed foreign transactions"), confirm the table is
+    the 1956-1968 bracketed-header family (NOT a modern FFO table), and state whether a
+    printed department-total cell exists; sum sub-columns ONLY when it does not.
+  - Confirm the reported department figure equals the sum of ALL printed sub-columns of that
+    department ("-"/"*" = 0, negatives kept with sign) with column membership resolved per the
+    column-shift warning (cleanest edition or page image, never the parsed header string
+    alone), and that the largest single sub-column, when it surfaced as a candidate, is
+    recorded in Phase 4.6 as REJECTED with this entry cited as the deciding rule.
+  - Cross-check the row read by reconciling all column groups against the printed all-agency
+    Total for the same period (FY1955 components sum to 64,569 vs printed 64,570 - a gap
+    within ~1 unit per component is rounding and confirms the read). NOTE this reconciliation
+    confirms only that the right ROW was read; it CANNOT detect a value mis-assigned between
+    adjacent groups (the treasury_bulletin_1958_10 column shift reconciles too) - column
+    membership must come from the cleanest edition or the page image.
+  - If the question ranks departments, confirm the ranking used summed department totals for
+    every multi-column department and that only department-labeled groups were ranked.
+- id: operation.midpoint_normalized_difference
+  canonical_term: mid-point normalized difference
+  category: operation
+  priority: high
+  aliases:
+  - midpoint normalized difference
+  - mid point normalized difference
+  - midpoint-normalized difference
+  - mid-point normalized change
+  - midpoint normalized change
+  - midpoint-normalized change
+  meaning: 'Named operator: the mid-point normalized difference of two values A (first-named)
+    and B (second-named) is (A - B) / ((A + B) / 2) - a DIMENSIONLESS ratio reported as a plain
+    decimal (e.g. 0.03), never x100 to percent unless the question''s own output request asks
+    for percent. "Mid-point"/"midpoint" names the DENOMINATOR (the arithmetic midpoint of the
+    two values); "normalized" commands the DIVISION by that midpoint. A unit phrase the
+    question attaches ("reported in billions of nominal dollars") specifies the units in which
+    the INPUT values are read from the table and converted BEFORE the formula is applied; it is
+    never the output scale of the ratio and never converts the operator into a plain dollar
+    difference.'
+  formulas:
+    midpoint_normalized_difference: (A - B) / ((A + B) / 2)
+  rules:
+  - 'Trigger gate (check FIRST): apply ONLY when the question''s operator phrase couples
+    midpoint wording ("mid-point" / "midpoint" / "mid point") with "normalized
+    difference"/"normalized change". Do NOT apply to: (a) plain difference/change questions
+    with no "normalized" wording - never insert a midpoint divisor there; (b) "relative
+    difference" without midpoint/symmetric wording - operation.relative_difference governs
+    those with its earlier-value denominator default; (c) named symmetric/midpoint GROWTH-rate
+    terms ("midpoint growth rate", "Fisher Ideal symmetric growth rate") - same denominator,
+    governed by growth_compounding.symmetric_growth_rate; (d) "Normalize X using
+    inflation-adjusted / CPI scaling" instructions - that is a real-dollar conversion, not this
+    operator; (e) index normalization to a base period (base = 100). When this gate holds, this
+    entry takes precedence over operation.relative_difference''s earlier-value default for
+    formula choice, and this entry''s SIGNED output convention overrides the absolute-value
+    symmetric form listed under operation.relative_difference.'
+  - 'Formula commitment: when triggered, the operator IS (A - B) / ((A + B) / 2) with A = the
+    first-named value and B = the second-named value - UNLESS the question itself writes out
+    the order or a complete formula (e.g. "(2007 - 2006)", "X value minus Y value"), in which
+    case the question''s own explicit order always wins over the first-named default. Compute
+    in code; report signed as a decimal. The word "normalized" is load-bearing: when both a
+    normalized-ratio candidate and an un-normalized raw-difference candidate exist, the ratio
+    wins.'
+  - 'Input-units role of the unit phrase: read the inputs in the units the question names
+    (e.g. ownership-of-federal-securities questions read "TABLE OFS-1. -
+    Distribution of Federal Securities by Class of Investors and Type of Issues" (printed
+    unit line "(In millions of dollars...)" - convert millions to billions) or "TABLE OFS-2. -
+    Estimated Ownership of U.S. Treasury Securities" (printed unit line "[In billions of
+    dollars...]")). The midpoint-normalized difference is invariant to any common rescaling of
+    both inputs, so the unit phrase can never discriminate between candidate values and is
+    never evidence about the requested output. The arbitration argument "a dimensionless ratio
+    cannot be expressed in billions of nominal dollars, so the dollar-valued difference must be
+    the requested reading" is the canonical WRONG move and is forbidden.'
+  - 'Anti-rationalization (algebra): "the mid-point normalization centers both values at their
+    midpoint and therefore cancels in a difference, so the operator reduces to A - B" is
+    forbidden. Re-deriving a named operator into a different formula by reinterpreting
+    "normalized" as "centered"/"shifted" is never allowed; "normalized" here means divided by
+    the midpoint, exactly as a midpoint growth rate divides by the endpoint average.'
+  - 'Check 0 interaction: the midpoint divisor is part of the named operator''s formula and
+    belongs in semantic_plan.formula - it is NOT a post-computation rescale, so Check 0''s
+    no-rescale clause never forbids the ratio. That clause forbids multiplying or dividing the
+    COMPUTED result by 100 between computation and FINAL_ANSWER; it says nothing about which
+    formula to use. Never cite Check 0 or "no-rescale" as a reason to reject the
+    midpoint-normalized ratio in favor of a raw difference.'
+  - 'Arbitration commitment (Phase 4.6): when both a raw-difference candidate (A - B on the
+    dollar scale) and the midpoint-normalized ratio were computed, the ratio WINS whenever the
+    trigger gate holds; the raw difference and any x100 percent variant must be recorded as
+    rejected candidates with this entry cited as the deciding rule. Never arbitrate by
+    unit-phrase compatibility, and never by rounding-precision fit ("rounded to the nearest
+    hundredths is only meaningful for the larger-magnitude candidate" is not evidence -
+    rounding wording sets output precision only).'
+  do_not_confuse_with:
+  - absolute / raw difference (A - B in original units) - the un-normalized candidate this
+    operator's "normalized" wording exists to reject
+  - relative difference with earlier-value denominator ((new - old) / old;
+    operation.relative_difference) when no midpoint wording is present
+  - midpoint / symmetric growth rate (growth_compounding.symmetric_growth_rate - same
+    denominator, distinct growth-rate naming)
+  - symmetric percent difference (operation.percent_difference's x100 symmetric form under its
+    own strict gate)
+  - CPI/inflation "normalization" instructions ("Normalize ... using inflation-adjusted
+    scaling") - a real-dollar conversion, not this operator
+  - index normalization to a base period (base = 100)
+  validation_checks:
+  - Quote the question's operator phrase; confirm it contains BOTH midpoint wording and
+    "normalized difference"/"normalized change". If not, this entry does not apply and must not
+    be cited in the plan or arbitration.
+  - Confirm the final value equals (A - B) / ((A + B) / 2) computed in code and is a
+    dimensionless decimal (for same-magnitude series, well below 1 in absolute value), not the
+    raw difference and not the x100 percent form.
+  - Confirm any unit phrase ("in billions/millions of [nominal] dollars") was applied to the
+    INPUT readings only, and was NOT cited as a reason to report a dollar-valued difference.
+  - If a raw-difference candidate was surfaced, confirm it appears in Phase 4.6 as a rejected
+    candidate with this entry cited as the deciding rule.
+- id: transformation.exchange_rate_source_precedence
+  canonical_term: exchange-rate source precedence
+  category: transformation
+  priority: high
+  aliases:
+  - exchange rate as published
+  - exchange rates as published on this date
+  - according to U.S. Treasury Foreign Currency Reporting
+  - Treasury Foreign Currency Reporting
+  - converted using their respective exchange rates
+  - monthly average exchange rate
+  - average exchange rate of USD-CAD
+  - Exchange rate (Japanese yen per U.S. dollar)
+  - Exchange rate (U.S. dollars per pound)
+  - Exchange rate (Canadian dollars per U.S. dollar)
+  meaning: 'Source-selection convention for the exchange rate used in a currency conversion,
+    covering exactly TWO situations. This entry decides WHERE the rate comes from in those two
+    situations only; it never changes quote direction, formula, or which document series is
+    converted, and it takes NO position on par-vs-published-average arbitration under
+    fixed/pegged regimes (that choice is governed entirely by the system prompt''s
+    exchange-rate conventions). Situation 1 - IN-TABLE PINNED RATE: when the question pins the
+    rate to the Treasury publication itself ("as published ... according to U.S. Treasury
+    Foreign Currency Reporting", "as reported in the Treasury Bulletin") and the bulletin table
+    supplying the question''s series prints a same-row exchange-rate column - the Foreign
+    Currency Positions weekly tables, printed as "TABLE FCP-II-1" / "TABLE FCP-IV-1" in some
+    editions and under "P-II-1" / "P-IV-1" section headers in others (Weekly Report of Major
+    Market Participants, e.g. [In billions of Japanese yen. Source: Treasury Foreign Currency
+    Reporting] with column "Exchange rate (Japanese yen per U.S. dollar)", or [In millions of
+    pounds sterling] with column "Exchange rate (U.S. dollars per pound)") - use that printed
+    same-row cell VERBATIM. Situation 2 - SAME-SERIES FULL PRECISION: when no in-table rate is
+    pinned and two retrieved candidates are re-publications of the SAME underlying series at
+    different precisions (e.g. a 3-decimal FRED/OECD copy of a central-bank monthly average vs
+    the originating publisher''s finer machine-readable distribution), use the originating
+    statistical publisher''s machine-readable value at its full published precision, never the
+    coarser secondary copy. This situation NEVER chooses among DISTINCT published series (two
+    different publishers'' independently computed averages for the same pair and period are
+    distinct series - selecting between them is governed by the existing source-priority and
+    exchange-rate conventions, not by this entry).'
+  rules:
+  - 'Tier-1 pinned rate is exclusive (counter the FRED-substitution rationalization): once the
+    question pins the rate to Treasury Foreign Currency Reporting and the same-row printed
+    "Exchange rate" cell exists, that cell is the ONLY admissible rate. An external series
+    (FRED, Fed H.10, Bank of England) may corroborate but never replace it. A printed cell
+    that carries FEWER DECIMALS than the external series (e.g. a yen rate printing "114.0"
+    while FRED prints 113.69) is rounding, NOT corruption; "the printed rate is a
+    degraded/extraction artifact because it is coarser than FRED and neighboring tail rows
+    also print fewer decimals" is never a valid reason to substitute the external value. The
+    answer is graded against the bulletin''s printed cell.'
+  - 'Corrupted-parse escape hatch (the ONLY two disqualifiers of a tier-1 cell): (i) block
+    duplication / date-label misalignment - the row''s values are identical to a different
+    period''s rows elsewhere in the same parsed table, or the parsed Report-date column
+    carries blank/nan labels adjacent to the period (e.g. treasury_bulletin_2016_06.txt''s yen
+    weekly table: the rows labeled 03/02/2016-03/23/2016 duplicate the 10/07/2015-10/28/2015
+    block and adjacent rows carry nan date labels); (ii) same-column neighbor implausibility -
+    the cell is wildly out of line with adjacent rows of its own printed column (e.g. a
+    sterling rate printing "1.0" amid neighbors near 1.41). In either case the corrupted
+    edition forfeits first-print preference for the affected rows: read every needed cell from
+    the parsed text of the cleanest other edition of the SAME recurring Treasury table that
+    prints the period''s row under an unambiguous date label (e.g.
+    treasury_bulletin_2016_09.txt prints clean 03/2016 rows for both weekly tables), falling
+    back to a PDF render of that clean edition ONLY when no clean edition''s parse prints the
+    row. Never re-align the corrupted edition''s rows by week-counting inference and treat its
+    relabeled cells as a competing vintage. The replacement value must still be the
+    Treasury-published figure - never FRED or another external series.'
+  - 'Same-series scope of the full-precision preference (check the scope BEFORE applying): the
+    originating-publisher full-precision rule applies ONLY when the coarser value is a
+    re-publication of the SAME series the originating publisher distributes (same compiler,
+    same definition, same period). Before concluding such a series is natively 3-decimal
+    coarse (a FRED/OECD copy), the originating publisher''s machine-readable bulk distribution
+    must actually be attempted - including the national statistical agency''s distribution of
+    a central-bank series (e.g. Statistics Canada distributes the Bank of Canada noon-rate
+    monthly averages machine-readably back to 1950). "The central bank has no machine-readable
+    historical data" is not confirmable while the national statistical agency''s distribution
+    of the same series is unattempted. This rule NEVER selects between two DISTINCT published
+    series (e.g. two publishers'' independently computed annual averages for the same pair and
+    period): a higher decimal count in one distinct series is not a reason to prefer it over
+    another, and this entry is never a tiebreaker in that choice.'
+  - 'Precision gate never selects the source: the precision gate is a retrieval-escalation
+    device for web-sourced factors only. It never applies to a tier-1 in-table pinned rate
+    (the printed precision IS the requested figure) and never disqualifies a published
+    statistic the question names or pins (a named published figure is used as-is at its
+    publisher''s native precision). "Fails/passes the precision gate" is never a reason to
+    switch rate SOURCE.'
+  - 'Inapplicability guards (check FIRST): (a) if the question itself supplies the rate
+    numerically, use the supplied rate - this entry does not apply; (b) if the question names
+    a specific external source for the rate ("according to the IMF", "per the Federal Reserve
+    H.10", "using the currency conversion data from Macrotrends"), that named source wins -
+    situation 1 applies only when the pinned source is the Treasury publication itself; (c) if
+    the question instructs APPLYING or CONSTRUCTING the arithmetic mean of monthly/periodic
+    rates, the system prompt''s constructed-average convention governs - even when the
+    question ALSO says "annual average" or names an official source such as FRED alongside the
+    mean instruction - and this entry does not apply; (d) if no currency conversion is
+    requested, this entry must not be cited; (e) when the choice is between a constant
+    official/par-based series and a varying market-average series under a fixed/pegged regime,
+    this entry takes NO position and must never be cited for that choice - that arbitration is
+    governed entirely by the system prompt''s exchange-rate conventions.'
+  do_not_confuse_with:
+  - quote direction and rounding direction (governed by value_unit.currency_conversion - this
+    entry selects the rate SOURCE only and never overrides direction rules)
+  - par-vs-published-average arbitration under fixed/pegged regimes, including the
+    constructed-average rule (mean over a verified peg = par) - governed entirely by the
+    system prompt's exchange-rate conventions and untouched by this entry
+  - the literal-calendar-date web retrieval convention - it governs rates that must be
+    web-sourced; it never overrides a question's pin to the Treasury publication's own
+    printed same-row rate column
+  - transformation.model_native_units (which series is modeled and in what units - this entry
+    only selects the rate source for a conversion)
+  - exchange-rate columns in a DIFFERENT table than the one supplying the question's series -
+    situation 1 requires the same-table, same-row printed cell
+  - vintage selection of the converted document series (governed by the vintage rules; a
+    corrupted-parse edition forfeits first-print preference only for the corrupted rows)
+  validation_checks:
+  - Record which situation applied (1 in-table pinned / 2 same-series full precision /
+    question-named source / question-supplied / none), and quote the question's conversion
+    clause that triggered it.
+  - 'Situation 1: assert the printed rate cell''s digit string appears in the claimed source
+    edition. If the corrupted-parse hatch was invoked, name the corruption class (block
+    duplication / neighbor implausibility) with the duplicated rows or neighbor values, and
+    confirm the replacement is the parsed text of a clean Treasury edition (PDF render only if
+    no clean edition''s parse prints the row), never FRED or another external series.'
+  - 'Situation 1 negative check: confirm a coarser-than-FRED printed value within its
+    neighbors'' range (e.g. 114.0 amid 113.06-114.14) was NOT rejected as an extraction
+    artifact.'
+  - 'Situation 2: confirm the two candidates are re-publications of the SAME series, and that
+    the originating publisher''s bulk machine-readable distribution (including the national
+    statistical agency''s copy) was actually attempted before computing with a coarser copy.
+    If the candidates are DISTINCT published series, confirm this entry was NOT cited to
+    choose between them.'
+  - Confirm this entry was NOT cited to choose between a constant official/par-based series
+    and a varying market-average series, and that "fails/passes the precision gate" was not
+    cited anywhere in arbitration as a reason to choose between rate sources.
