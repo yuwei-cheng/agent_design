@@ -1,0 +1,151 @@
+{
+ "bugReport": {
+  "report_path": "/root/src/databricks-grounded-reasoning-cup/agent_design/output/campaign4/KIT_BUG_REPORT.md",
+  "bugs_documented": [
+   "Resubmit-token pool never decrements: prior = state.submissions.get(...) aliases the live list, the new record is appended before the no_op comparison, so prior[-1] is the new submission and is_same_answer(new,new) is always True; _validate_submit also never returns NO_TOKENS, so practice allows unlimited free resubmits (HIGH, leniency-biased vs live; verified with an in-process repro and a one-line list() snapshot patch)",
+   "All ten SubmitRejectedResponse constructions in _validate_submit hardcode tokens_remaining=0 (lines 306-373), so any rejection falsely reports an exhausted token pool (MEDIUM)",
+   "WS /v1/team/events accepts the bearer token via ?token= query parameter (practice_server.py:547, fallback at 549-550); the kit's own client uses header auth only, so the fallback is droppable \u2014 if the live server shares the path, team tokens leak into proxy/access logs (LOW practice / MEDIUM live)",
+   "README's 'python -m pytest tests/' verify step cannot run: tests/ is gitignored and absent from the distributed checkout (README lines 19 and 177, .gitignore line 4), and CONTRACT_TEST.md referenced in protocol.py:17 is also absent (LOW, docs/packaging)"
+  ]
+ },
+ "citations": {
+  "analysis": "Re-sized the citations-extractor opportunity (NEXT_CAMPAIGN.md Priority 3 / P1_P2_DESIGN.md) against current HEAD evidence. The survey (output/campaign3/long_series_question_survey.json) defines 25 wrong-or-unstable multi-value targets; the ~17 extraction-root-cause subset excludes the 8 non-extraction-class targets (UID0012 vintage/max-over-departments, UID0056 chart-read, UID0069+UID0096 unit/format, UID0084 Phase-1 parse, UID0140+UID0150 interpretation, UID0238 inclusion-criteria). Status sources: confirmation_full_run2.jsonl (101/133 best run), confirmation_full_allrules.jsonl, full_run_48max.jsonl, c4rules_fixA_r1-r3.jsonl, c4rules_ctrlB_r1.jsonl; c4_confirm_r1 shards are all EMPTY (run in flight, zero completed questions) so it contributed no data.\n\nFINDINGS. (1) 7 of 17 are now correct: UID0013/UID0071/UID0149/UID0180/UID0246 correct 3/3 across all three 4.8 full runs; UID0100 correct 2/3 + 3/3 in c4rules_fixA; UID0121 a chart-count flipper at 2/3 + 2/3 (charts are outside the text-table extractor's reach regardless). (2) The 10 still-wrong targets (UID0039, UID0049, UID0110, UID0135, UID0147, UID0154, UID0155, UID0165, UID0179, UID0216) are ALL 0/3 deterministic-wrong across the three full runs \u2014 six with byte-identical wrong answers \u2014 i.e. zero flippers in the remaining pool. (3) Criterion (b) verification against confirmation_full_run2_enriched.json reasoning: NONE of the 10 has extraction as the binding failure today. Every trace shows passing Phase-4.75 grounding assertions, and where a printed total exists the extracted rows reconcile to it (UID0039 within \u00b11-2 of the printed Total outlays; UID0154 sums match printed bills totals exactly). The binding failures are: pure vintage arbitration \u2014 the GT value is computed and rejected by rule (UID0155 computes GT 29347.01 and rejects it via the flagged-revision rule; UID0179 computes first-print 0.3723 vs GT 0.3719 and rejects it via rule 4c); vintage/inclusion-set selection where GT lies outside the agent's fully-reconciled candidate set (UID0039: candidates 180222/180225/180263 vs GT 180681; UID0049: FY1941 print choice; UID0216: National-defense/War-activities series choice); and interpretation/convention (UID0110 annualization basis \u2014 GT 0.69 vs computed 1.94-2.92 scale on verbatim-grounded values; UID0154 threshold/column reading, 7 vs 24 vs GT 12; UID0165 VaR convention on verbatim-grounded holdings; UID0147 fixed-maturity classification; UID0135 series/scope \u2014 both its settled and first-print assemblies are ~9% above GT). This matches the campaigns-2-3 arbitration-is-the-bottleneck lesson: code-mediated extraction + grounding assertions already absorbed the misread-value failure mode the survey measured on campaign-2 traces.\n\nWHAT REMAINS OF THE GAIN. Survey-time estimate was +3 to +6 (P1_P2_DESIGN.md \u00a70); campaign-3 report shrank it to ~0-3; current data shrinks it to ~0: the extractor's own contract ('returns every edition's printed value... never selects a vintage; does not interpret the question') means it cannot move any of the 10 remaining failures, because the vintage policy and the plan-level interpretation \u2014 not retrieval \u2014 produce every wrong answer. The only speculative upside is that all-edition provenance might surface the GT-matching assembly on UID0039/UID0179, but on both the unchanged vintage policy still selects the currently-losing candidate, so even that discounts to ~0. Against this stand: regression surface of ~25 currently-correct questions that would route to the new path (design failure-mode F6 \u2014 including UID0100/UID0246/UID0013/UID0071/UID0180 just recovered), ~$170+ build-and-gate validation cost, +$40-120 per full run thereafter, and new-code risk while campaign-4 priority #0 is the competition execution protocol.\n\nC4_CONFIRM_R1 FLAGS. The in-flight run cannot change the build decision (all 10 remaining targets are deterministic-wrong with verified non-extraction root causes), but it could change per-UID bookkeeping for the known flippers UID0121 (2/3 chart flipper) and UID0012 (1/3, excluded class), and any single-run flip of a near-tolerance target (UID0039, UID0049, UID0155, UID0179 all score 1.0 at 1-5% tolerance) would be noise, not an extraction signal. If c4_confirm_r1 unexpectedly flips \u22652 of the 10 deterministic-wrong targets correct, re-check their traces before treating this verdict as final.",
+  "expected_net_gain": "~0 questions exact-match (speculative ceiling +1 from UID0039/UID0179 all-edition provenance, but the unchanged vintage policy still selects the losing candidate on both, so realistic expectation is 0). Net of costs: negative \u2014 regression exposure on ~25 currently-correct routed questions, ~$170+ validation, +$40-120 per full run. Down from +3-6 at survey time and ~0-3 at campaign-3 close.",
+  "recommendation": "do-not-build",
+  "remaining_targets": [
+   {
+    "uid": "UID0039",
+    "status": "still wrong 0/3 (stable 180,222 vs GT 180681); agency-row extraction reconciles to printed total within \u00b12; GT outside the candidate set \u2014 vintage/inclusion-set arbitration, not extraction; near-tolerance (correct at 1%), could flip on noise in c4_confirm_r1",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0049",
+    "status": "still wrong 0/3 (stable 1.54 vs GT 1.56); FY1941 print choice (6080 vs alternatives) grounded in two editions \u2014 vintage/qualifier arbitration, not extraction",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0110",
+    "status": "still wrong 0/3 ([2018,2.92|3.02] vs GT [2017,0.69]); all 28 quarterly values extracted and grounded; failure is annualization/data-basis convention \u2014 interpretation, not extraction",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0135",
+    "status": "still wrong 0/3 (stable 1038478.33 vs GT 951134.33); both settled and first-print assemblies grounded yet ~9% above GT \u2014 series/scope selection, not value misreads",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0147",
+    "status": "still wrong 0/3 (stable 57.0 vs GT 39.5); fixed-maturity classification (which securities count) \u2014 interpretation, not extraction",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0154",
+    "status": "still wrong 0/3 (7/24/7 vs GT 12); parsed rows sum exactly to printed bills totals; failure is column/threshold interpretation \u2014 not extraction",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0155",
+    "status": "still wrong 0/3 (stable 29629.99 vs GT 29347.01); agent COMPUTES the GT value and rejects it via the flagged-revision vintage rule \u2014 textbook arbitration failure",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0165",
+    "status": "still wrong 0/3 (1878/5437/5437 vs GT 4928); holdings values verbatim-grounded; failure is VaR statistical convention \u2014 interpretation, not extraction",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0179",
+    "status": "still wrong 0/3 (stable 0.3625 vs GT 0.3719); computes first-print 0.3723 and rejects it via rule 4c \u2014 arbitration-dominant with a residual one-value assembly difference (0.3723\u22600.3719); extractor alone cannot fix because 4c still picks the losing candidate",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0216",
+    "status": "still wrong 0/3 (0.4916/0.4858/0.4858 vs GT 0.6841); CY1941 denominator vintage + National-defense/War-activities series choice \u2014 arbitration/interpretation, not extraction",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0013",
+    "status": "FIXED \u2014 correct 3/3 across all 4.8 full runs; off the extractor target list",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0071",
+    "status": "FIXED \u2014 correct 3/3; off the target list",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0100",
+    "status": "FIXED \u2014 correct 2/3 full runs + 3/3 in c4rules_fixA; off the target list (now pure regression surface if extractor routes it)",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0121",
+    "status": "FLIPPER 2/3 full runs + 2/3 c4rules_fixA \u2014 chart-count question, outside the text-table extractor's reach; c4_confirm_r1 could change its bookkeeping either way",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0149",
+    "status": "FIXED \u2014 correct 3/3 (chart-count class anyway); off the target list",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0180",
+    "status": "FIXED \u2014 correct 3/3; off the target list",
+    "root_cause_confirmed": false
+   },
+   {
+    "uid": "UID0246",
+    "status": "FIXED \u2014 correct 3/3; off the target list (was a campaign-2 regression case, now stable)",
+    "root_cause_confirmed": false
+   }
+  ]
+ },
+ "coinflips": {
+  "candidates": [
+   {
+    "uids": "UID0203, UID0244, UID0019",
+    "mechanism": "Arbitration tiebreak \u2014 FX source roulette. The agent always computes the correct USD figure, then flips on WHICH exchange-rate source/precision to apply. UID0203: allrules used MeasuringWorth market average 2.79 USD/GBP -> 109625 (=GT); run2 'corroborated' the Bretton Woods par 2.80 via World Bank -> 109233 (wrong). UID0244: run2 used Bank of Canada/StatCan noon-spot monthly average at full 8-decimal precision 0.95116477 -> 504.12 (=GT); allrules used the 3-decimal FRED/OECD rounding 0.951 -> 504.03 (wrong). UID0019 (cup practice round): the question pins rates to those 'published on this date according to U.S Treasury Foreign Currency Reporting' \u2014 the FCP weekly tables print a same-row 'Exchange rate' column \u2014 but the agent rejected the PDF-printed yen rate 114.0 as a 'degraded/corrupted' figure and substituted FRED 113.69, answering 1171.18 vs GT 1169.41 (= -74 @ 114.0 plus GBP 369 @ printed 1.41).",
+    "candidate_fix": "Dictionary entry transformation.exchange_rate_source_precedence (draft): when a question requires a currency conversion, the rate source is resolved in strict order: (1) if the bulletin table containing the question's series prints an exchange-rate column for the same row/period \u2014 e.g. the Foreign Currency Positions weekly tables FCP-II-1 'Exchange rate (Japanese yen per U.S. dollar) (4)' and the pound table 'Exchange rate (U.S. dollars per pound) (4)' in treasury_bulletin_2016_06 \u2014 and the question says 'as published/reported', use that SAME-ROW printed rate verbatim, even when it looks rounded or disagrees with FRED; if the parsed .txt row is corrupted (the 2016_06 yen table's 03/02\u201303/30 rows duplicate the October 2015 rows), recover the printed cell from the PDF page rather than substituting an external rate. (2) Otherwise use the originating publisher's MARKET-average series at its full published precision (Bank of Canada/Statistics Canada noon average v37426 = 0.95116477, MeasuringWorth market annual average = 2.79), never a coarser re-publication (FRED/OECD 0.951) when the originating source carries more decimals. (3) An official par/Bretton Woods rate (2.80) never overrides a published market average (2.79) \u2014 par is a policy figure, not the 'exchange rate' of a period.",
+    "expected_gain": "~1.0\u20131.5 questions/run on the golden set (two 50% flippers hardened) plus the cup-observed UID0019 class on unseen sets; FX-conversion wrappers are a recurring synthetic-question pattern, so generalization upside is above average.",
+    "evidence": "Both runs' raw_response in /root/src/databricks-grounded-reasoning-cup/agent_design/output/campaign3/confirmation_full_run2.jsonl and confirmation_full_allrules.jsonl (UID0203: 2.79-vs-2.80 arbitration spelled out in both Phase-4 blocks; UID0244: precision-gate escalation narrative). Cup trace: output/campaign4/cup_round1_trace/UID0019_trace.jsonl final text ('1169.41 (yen -74 @ degraded rate 114.0) \u2014 extraction artifact; 113.69 is the printed/FRED value' -> FINAL_ANSWER 1171.18). Corpus: /root/src/databricks-grounded-reasoning-cup/treasury_bulletins_parsed/transformed/treasury_bulletin_2016_06.txt lines 2050\u20132095 (yen FCP table; corrupted 03/2016 rows) and 2235\u20132262 (pound table, 03/16/2016 row: 369 @ 1.41)."
+   },
+   {
+    "uids": "UID0237",
+    "mechanism": "Arbitration tiebreak \u2014 operator vs unit-phrase literalism. Both runs extracted identical OFS-1 values (June 2006 = 4,034.853bn, June 2007 = 4,156.876bn) and computed BOTH candidates. allrules picked the normalized ratio (A-B)/((A+B)/2) = 0.029792 -> 0.03 (=GT); run2 rejected 0.03 BY RULE, citing the question's 'reported in billions of nominal dollars' phrase plus the existing Check-0 no-rescale rule, and answered the raw difference 122.02. A landed rule is doing the rejecting \u2014 the classic campaigns-2/3 arbitration failure shape.",
+    "candidate_fix": "Dictionary entry operation.midpoint_normalized_difference (draft): 'mid-point normalized difference' (also 'midpoint-normalized change') of A and B = (A \u2212 B) / ((A + B)/2), a DIMENSIONLESS ratio reported as a decimal (never x100 to percent). A unit phrase attached to the question ('reported in billions of nominal dollars') specifies the units in which the INPUT series A and B are read from the table \u2014 here TABLE OFS-1.\u2014Distribution of Federal Securities by Class of Investors and Type of Issues, 'Held by private investors > Total' column \u2014 it does NOT convert the operator into a plain dollar difference and does not trigger the no-rescale check, because the normalization divisor is part of the named operator, not a rescaling of a printed figure. When both a normalized and an un-normalized candidate exist, the word 'normalized' is load-bearing and the ratio wins.",
+    "expected_gain": "~0.5 questions/run (50% flipper -> deterministic-correct). Low blast radius: the entry only fires on the literal 'normalized difference' operator phrase; adversarial check needed against questions asking plain differences with the word 'normalized' absent.",
+    "evidence": "raw_response for UID0237 in confirmation_full_allrules.jsonl (both OFS-1/OFS-2 computed, 0.03 selected, 'normalized requires the midpoint divisor') vs confirmation_full_run2.jsonl ('Dimensionless-ratio candidates 0.03/2.98 rejected: incompatible with the explicit billions unit, and Check-0 forbids rescaling'). Corpus table titles verified at /root/src/databricks-grounded-reasoning-cup/treasury_bulletins_parsed/transformed/treasury_bulletin_2007_09.txt lines 1797 (TABLE OFS-1) and 1849 (TABLE OFS-2)."
+   },
+   {
+    "uids": "UID0012",
+    "mechanism": "Arbitration tiebreak \u2014 printed-cell preference truncating a department to its largest sub-line. Both runs found the same first-print table (treasury_bulletin_1956_08, 'Table 2.- Expenditures by Agencies') and the same numbers; the table prints Defense as three sub-columns (Military functions 35,532 / Civil functions 548 / Undistributed foreign transactions '-') with NO department-total cell. allrules answered the largest directly-printed cell 35,532 ('its directly-printed agency line', explicitly noting 'Alternative incl. civil functions: 36,080'); run2 summed the department -> 36,080 (=GT). Pure aggregation-scope coin flip on identical extractions.",
+    "candidate_fix": "Dictionary entry scope.department_total (draft): a question about the amount spent by a U.S. federal DEPARTMENT ('amount spent by the highest spending U.S. Federal Department') resolves to the department-level total: when the by-agency table prints a department as multiple sub-columns with no printed department-total cell \u2014 as in 'Table 2.- Expenditures by Agencies' (treasury_bulletin_1956_08, header 'Defense Department > Military functions | Defense Department > Civil functions | Defense Department > Undistributed foreign transactions', likewise Treasury Department's three sub-columns) \u2014 the department's figure is the SUM of all its printed sub-columns (Defense FY1955 = 35,532 + 548 + 0 = 36,080). The printed-figure grounding preference governs which table/series is read; it never licenses truncating a department to its largest printed sub-line. Ranking departments and reporting the winner's amount both use these summed department totals.",
+    "expected_gain": "~0.5 questions/run (50% flipper -> deterministic). Generalizes to any 'spending by department/agency' question over the by-agency table family; adversarial check needed for questions that name a sub-function explicitly ('military functions of the Defense Department').",
+    "evidence": "raw_response for UID0012 in confirmation_full_allrules.jsonl (wrong: 35,532 with the 36,080 alternative recorded) vs confirmation_full_run2.jsonl (correct: 36,080 = 35,532+548+0, components sum to 64,569 vs printed total 64,570). Corpus: /root/src/databricks-grounded-reasoning-cup/treasury_bulletins_parsed/transformed/treasury_bulletin_1956_08.txt line 252 (table title) and line 276 (Defense three-sub-column header)."
+   },
+   {
+    "uids": "UID0005",
+    "mechanism": "Arbitration tiebreak \u2014 inflation target-base literalism (4.8-literalism shape). Both runs extracted IDENTICAL monthly series (1953 sum 44,463 from treasury_bulletin_1954_02 Table 2; 1940 sum 2,602 from treasury_bulletin_1941_01) and the same pinned Minneapolis-Fed CPI source. The question says 'correcting the calculated sums for inflation by using the annual average BLS CPI-U ... for 1953'. allrules read 'for 1953' hyper-literally as 'the only CPI factor permitted' and computed real_Y = sum x 100/26.8 for BOTH years (rebasing to 1982-84=100 dollars) -> 156,197.76; run2 read 1953 as the TARGET base year, converted 1940 -> 1953 dollars via 26.8/14.0 -> 39,482.03 (=GT). The cup-round repair re-solve used the right method but the wrong CPI value (26.7) and an ESTIMATED 1940 sum under deadline pressure -> 39,376.65.",
+    "candidate_fix": "Dictionary entry transformation.inflation_target_base (draft): 'correcting/adjusting for inflation using [CPI series] for <Year X>' names <Year X> as the TARGET BASE YEAR \u2014 express every sum in Year-X dollars: a Year-X sum is unchanged; a Year-Y sum converts by the ratio CPI_X / CPI_Y (so the 1940 sum x 26.8/14.0, treasury sums from UID0005). Naming a single CPI year never means dividing all sums by that one index value: sum x 100/CPI_X rebases everything to the CPI's own index base (1982-84=100), which is a different currency unit the question did not ask for. Use the pinned source's printed annual-average values at their printed precision (Minneapolis Fed: 1940 = 14.0, 1953 = 26.8) and do not substitute near-identical values from other CPI publications (26.7).",
+    "expected_gain": "~0.5 questions/run on the golden set, plus direct cup relevance: UID0005's sibling UID0004 (same 24-month extraction, percent-change variant) is in the practice set, so the whole question family recurs on unseen sets.",
+    "evidence": "raw_response for UID0005 in confirmation_full_allrules.jsonl ('Deflation (single 1953 factor on both sums): real_Y = sum_Y x 100/26.8' -> 156,197.76) vs confirmation_full_run2.jsonl ('Express both sums in 1953 dollars ... 2,602 x (26.8/14.0) = 4,980.97' -> 39,482.03). Cup repair: output/campaign4/cup_round1_trace/UID0005_repair_trace.jsonl (39,376.65 via CPI 26.7 + estimated 1940 sum 2,667 'estimated; +/-~few hundred'). Source tables named identically in both runs (treasury_bulletin_1954_02 Table 2; treasury_bulletin_1941_01)."
+   },
+   {
+    "uids": "UID0219",
+    "mechanism": "Endpoint-interpretation flip (vintage/period-pick class). Both runs landed on the FY-2013-pinned edition treasury_bulletin_2013_09 OFS-2 and both overcame the same .txt defects via PDF page 47 (the parsed table has a one-row column shift printing 5,006.9). The flip is purely 'from March 2003 to 2012': allrules took the year-END endpoint Dec 2012 (5,573.8) -> ratio 4.49 -> 4.5 (wrong, and its own robustness note records that the March-2012 reading gives ~4.2); run2 inherited the start month -> Mar 2012 (5,147.6), n=9 for both CAGRs -> 4.232 -> 4.2 (=GT).",
+    "candidate_fix": "Dictionary entry time_period.month_inherited_endpoint (draft): in a range 'from <Month> <Year1> to <Year2>' where the end carries no month, the endpoint INHERITS the start month \u2014 <Month> <Year2> \u2014 keeping the endpoints month-aligned and the span a whole number of years (n = Year2 \u2212 Year1 for CAGR, applied identically to every series in the ratio, including auxiliary web series like BEA nominal GDP). December/year-end is used only when the question says so explicitly ('end of <Year2>', 'December <Year2>'). For UID0219 this selects the Mar 2012 'Foreign and international' cell of TABLE OFS-2.\u2014Estimated Ownership of U.S. Treasury Securities in treasury_bulletin_2013_09 (5,147.6, PDF p.47 \u2014 the parsed .txt row is column-shifted and must be PDF-verified), not the Dec 2012 cell (5,573.8). Adversarial check before landing: questions pairing a month-dated start with an annual-only series for the end year (where the printed annual row is the only candidate) must not be broken \u2014 the rule applies only when the end-year table prints the inherited month.",
+    "expected_gain": "~0.5 questions/run (50% flipper -> deterministic). The 'from <Month> <Y1> to <Y2>' phrasing is a generic question template, so unseen-set transfer is plausible; medium risk, hence the explicit break-finder gate.",
+    "evidence": "raw_response for UID0219 in confirmation_full_allrules.jsonl ('to 2012 -> year-end December 2012 ... The main alternative reading, a March-2012 endpoint, would give ~4.2; I rejected it') vs confirmation_full_run2.jsonl (Mar 2012 = 5,147.6 with component sum-checks, ratio 4.232 -> 4.2). Corpus: /root/src/databricks-grounded-reasoning-cup/treasury_bulletins_parsed/transformed/treasury_bulletin_2013_09.txt line 1796 (TABLE OFS-2.\u2014Estimated Ownership of U.S. Treasury Securities); both runs document the .txt column-shift/blank-cell defects and the PDF p.47 verification."
+   }
+  ],
+  "notes": [
+   "Flipper list construction: score-level disagreement between output/campaign3/confirmation_full_allrules.jsonl and confirmation_full_run2.jsonl = 10 UIDs (UID0005, UID0012, UID0018, UID0093, UID0121, UID0130, UID0203, UID0219, UID0237, UID0244). Removed: UID0093 (campaign-4 table-family rule, verified 1.0 in all of output/campaign4/c4rules_fixA_r1/r2/r3.jsonl) and UID0130 (corpus-vs-GT boundary per CAMPAIGN3_REPORT.md line 128 \u2014 GT-ceiling, though note it flipped CORRECT in run2, so its boundary is soft). UID0214 and UID0113 are not in this list because they were wrong in BOTH runs (now deterministic-correct 3/3 under c4 rules); UID0120 is not a flipper. Remaining surface mined: 8 UIDs.",
+   "The broader 17-UID answer-disagreement list in CAMPAIGN3_REPORT.md (lines 154-156) adds UID0110, UID0114, UID0154, UID0188, UID0194, UID0240 + formatting variants, where both runs scored the SAME \u2014 out of scope for this pass (task scoped to correct/wrong disagreement) but available for a second mining round.",
+   "Two flippers diagnosed but held out of the top-5 drafts: (a) UID0018 (sweep/consistency-check variance) \u2014 wrong run accepted first-print Dec'86=113 from 1987_03 FFO-3; right run caught that 1987_03's own 'Fiscal 1987 to date' Judiciary cumulative (265 - 73 - 73 = 119) contradicts 113 while 4 later editions print 118, and adopted 118 -> 81.406. Draft amendment: make the within-edition FY-to-date reconciliation MANDATORY when assembling first-print monthly series under vintage rule 5, with cross-edition consensus override on contradiction. (b) UID0121 (row-selection arbitration in TREASURY SURVEY OF OWNERSHIP, treasury_bulletin_1980_03.txt line 5142 'Treasury Bills: Regular weekly and annual maturing:') \u2014 wrong run averaged the 12 maturity rows (4 categories > $200M); right run selected the verbatim 'Jan. 1981' maturity row (2 categories, =GT). A fix exists (a date matching a printed maturity-row label is a row selector, not an averaging window) but the question wording ('average level of holdings ... in January 1981, as reported at the end of January 1980') makes the rule harder to state safely \u2014 recommend it for the adversarial pipeline only after the five above.",
+   "Practice-round (cup_round1) finding \u2014 EXECUTION, not rules: UID0004, UID0005, UID0015 first-pass 'wrong' submissions were all 'API Error: User OAuth refresh failed (HTTP 400) invalid_grant' \u2014 131-char placeholder reasoning, 0 source docs (see output/campaign4/cup_round1_trace/UID0004_trace.jsonl, UID0005_trace.jsonl, UID0015_trace.jsonl final text blocks, all is_error:true). UID0015 is NOT deterministic-wrong: its repair re-solve hit the SAME OAuth error, and the kit's 'reproduced the same answer; not resubmitting' compared two identical error strings, wasting the repair slot. Both campaign-3 baselines have UID0015 correct (6.1596). Action items for the kit harness before the real rounds: (1) fix/refresh CLI credentials ahead of each round; (2) treat is_error results as non-answers \u2014 never submit them, never let the repair loop string-compare them as 'same answer'; (3) UID0004's repair re-solve was on the right track (all 24 months grounded) but its 492-char resubmission still scored wrong \u2014 likely truncated at deadline; both baselines are deterministic-correct, so this is also harness/deadline behavior, not a rule gap.",
+   "UID0019 (cup practice wrong, both baselines correct) IS a flipper with a clear mechanism and is folded into candidate 1 (FX bundle): it rejected the question-pinned in-table printed rate (114.0) for FRED (113.69). Bonus corpus finding: the 2016_06 FCP-II-1 yen weekly table's 03/02\u201303/30/2016 rows in the parsed .txt are corrupted (duplicates of the Oct 2015 rows) \u2014 any question touching yen positions in March 2016 requires PDF verification.",
+   "Cup-round secondary observation on UID0005's repair: under deadline pressure the agent submitted with an ESTIMATED 1940 monthly sum ('2,667 estimated +/-~few hundred') \u2014 consider a competition-mode guard: never resubmit an answer whose Phase-4.75 grounding is incomplete/estimated; keeping the first answer or skipping preserves repair tokens.",
+   "All candidate fixes are DRAFTS for the adversarial break-finder/fix-verifier pipeline per the methodology contract \u2014 nothing was edited. Validation plan per candidate: scripts/run_repeats.py x3 on the target UIDs + the mechanism-exercising controls used in campaign 3 (UID0203 and UID0244 must be run as a pair for candidate 1, since their GT rates come from different source tiers and a naive 'highest precision wins' rule would break UID0203's 2.79)."
+  ]
+ }
+}

@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -46,6 +47,24 @@ DEFAULT_MAX_TURNS = 80
 SALVAGE_MARGIN_SECONDS = 35.0
 # Hard cap on the salvage-path reformat call (effort=low, max_turns=1).
 REFORMAT_TIMEOUT_SECONDS = 20.0
+# Transient-failure retries (auth refresh races, API errors). A retry restarts
+# the question from scratch with a fresh Agent, so only attempt one when
+# enough of the round window remains for a meaningful (deadline-paced) run.
+MAX_ATTEMPTS = 3
+RETRY_MIN_REMAINING_SECONDS = 240.0
+RETRY_BACKOFF_SECONDS = 5.0
+
+
+def _is_error_text(raw: str) -> bool:
+    """True for outputs that are transport/auth failures, not answers.
+
+    The practice round surfaced CLI-level failures as final text like
+    'API Error: User OAuth refresh failed (HTTP 400): {"error":"invalid_grant"...'
+    — submitting that wastes the question's free first submission.
+    """
+    if not raw or not raw.strip():
+        return True
+    return bool(re.match(r"\s*API Error\b", raw))
 
 
 def _log(msg: str) -> None:
@@ -93,35 +112,29 @@ async def _main() -> None:
     if trace_dir:
         trace_path = os.path.join(trace_dir, f"{uid}_trace.jsonl")
 
-    agent = Agent(
-        model=model,
-        effort=effort,
-        max_turns=max_turns,
-        uid=uid,
-        trace_path=trace_path,
-        deadline_ts=deadline_ts,
-        competition_mode=competition_mode,
-    )
-    remaining = agent.remaining_seconds()
-    _log(
-        f"run_question start uid={uid} model={model} effort={effort} "
-        f"competition_mode={competition_mode} "
-        f"remaining={round(remaining, 1) if remaining is not None else None}s"
-    )
+    async def _attempt() -> tuple[str, bool]:
+        """One full agent run. Returns (raw_text, salvaged) — salvaged means the
+        deadline salvage timer fired, so there is no time for another attempt."""
+        agent = Agent(
+            model=model,
+            effort=effort,
+            max_turns=max_turns,
+            uid=uid,
+            trace_path=trace_path,
+            deadline_ts=deadline_ts,
+            competition_mode=competition_mode,
+        )
+        agent_task = asyncio.create_task(agent._run_async(question))
 
-    agent_task = asyncio.create_task(agent._run_async(question))
+        salvage_after = None
+        if deadline_ts is not None:
+            salvage_after = max(5.0, deadline_ts - time.time() - SALVAGE_MARGIN_SECONDS)
 
-    salvage_after = None
-    if deadline_ts is not None:
-        salvage_after = max(5.0, deadline_ts - time.time() - SALVAGE_MARGIN_SECONDS)
-
-    raw = ""
-    try:
-        if salvage_after is None:
-            raw = await agent_task
-        else:
+        try:
+            if salvage_after is None:
+                return await agent_task, False
             try:
-                raw = await asyncio.wait_for(asyncio.shield(agent_task), timeout=salvage_after)
+                return await asyncio.wait_for(asyncio.shield(agent_task), timeout=salvage_after), False
             except asyncio.TimeoutError:
                 _log(f"salvage timer fired uid={uid}; cancelling agent")
                 agent_task.cancel()
@@ -129,11 +142,45 @@ async def _main() -> None:
                     await asyncio.wait_for(agent_task, timeout=5.0)
                 except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
                     pass
-                raw = await _salvage_text(question, agent.latest_text, model)
-    except Exception:
-        _log(f"agent run failed uid={uid}:\n{traceback.format_exc()}")
-        # Whatever text accumulated before the failure is still better than nothing.
-        raw = agent.latest_text
+                return await _salvage_text(question, agent.latest_text, model), True
+        except Exception:
+            _log(f"agent run failed uid={uid}:\n{traceback.format_exc()}")
+            # Whatever text accumulated before the failure may still be usable —
+            # but it is often a transport/auth error string, which the retry
+            # loop below detects and re-attempts.
+            return agent.latest_text, False
+
+    def _remaining() -> float | None:
+        if deadline_ts is None:
+            return None
+        return deadline_ts - time.time()
+
+    remaining = _remaining()
+    _log(
+        f"run_question start uid={uid} model={model} effort={effort} "
+        f"competition_mode={competition_mode} "
+        f"remaining={round(remaining, 1) if remaining is not None else None}s"
+    )
+
+    raw = ""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        raw, salvaged = await _attempt()
+        if not _is_error_text(raw) or salvaged:
+            break
+        remaining = _remaining()
+        if remaining is not None and remaining < RETRY_MIN_REMAINING_SECONDS:
+            _log(f"uid={uid} attempt {attempt} failed but only {remaining:.0f}s remain — not retrying")
+            break
+        if attempt < MAX_ATTEMPTS:
+            _log(f"uid={uid} attempt {attempt} produced an error result; retrying with a fresh agent")
+            await asyncio.sleep(RETRY_BACKOFF_SECONDS * attempt)
+
+    if _is_error_text(raw):
+        # Emit empty rather than the error string: the runner skips empty
+        # answers, preserving the question's free first submission for the
+        # repair phase instead of burning it on transport-error text.
+        _log(f"uid={uid} all attempts produced error results; emitting empty answer")
+        raw = ""
 
     _emit(raw or "")
     _log(f"run_question done uid={uid} raw_len={len(raw or '')}")

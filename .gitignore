@@ -23,3 +23,7 @@ output/NEXT_EXPERIMENTS.md
 *_shard[0-9]*.log
 output/campaign3/*.log
 output/campaign3/.scrub_fixlist.json
+
+# Local model-comparison sweeps — never commit (results embed non-public model ids)
+output/campaign4/modelsweep_*
+output/logs/modelsweep_*

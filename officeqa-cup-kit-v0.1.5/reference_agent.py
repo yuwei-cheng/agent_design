@@ -44,6 +44,7 @@ import json as _json
 import logging
 import os
 import re
+import shutil
 import signal
 import sys
 import time
@@ -160,6 +161,20 @@ async def solve(
     cfg_dir = os.path.join(cfg_base, uid)
     os.makedirs(cfg_dir, exist_ok=True)
     env["CLAUDE_CONFIG_DIR"] = cfg_dir
+    # Seed the isolated config dir with the CURRENT shared OAuth credentials at
+    # every spawn. Stale per-dir copies caused mid-round auth failures in the
+    # 2026-06-11 practice round: N concurrent CLIs each held an old copy of the
+    # same refresh token, the first refresh rotated it server-side, and the
+    # rest died with invalid_grant ("Refresh token not found or invalid").
+    # Starting from the newest token means subprocesses rarely need to refresh
+    # within a round at all; run_question.py retries the residual races.
+    try:
+        shared_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+        shared_creds = shared_dir / ".credentials.json"
+        if shared_creds.is_file():
+            shutil.copy2(shared_creds, os.path.join(cfg_dir, ".credentials.json"))
+    except OSError as e:
+        logger.warning("could not seed credentials for %s: %s", uid, e)
 
     _TRACE_DIR.mkdir(parents=True, exist_ok=True)
     stderr_path = _TRACE_DIR / f"{uid}_run_question_stderr.log"
@@ -519,7 +534,11 @@ async def _repair_phase(
                     "Re-examine the alternatives you considered — especially candidates "
                     "rejected during arbitration (other tables, vintages, units, or sign "
                     "conventions) — and submit your next-best answer. Do NOT submit "
-                    f"{prev!r} again."
+                    f"{prev!r} again. Only give a FINAL_ANSWER whose every input passed "
+                    "the source-grounding assertion: an estimated or partially grounded "
+                    "value is worse than no change, so if you cannot fully ground an "
+                    f"alternative, answer {prev!r} (the unchanged answer is recognized "
+                    "and discarded for free)."
                 )
             logger.info("repair(re-solve) %s starting (remaining %.0fs)", qid, _remaining())
             raw = await solve(q.prompt + hint, f"{qid}_repair", deadline_ts=deadline_ts)
