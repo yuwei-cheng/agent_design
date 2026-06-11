@@ -91,10 +91,17 @@ _SUBAGENT_TIMEOUT_WEB = 90      # 1.5 min per web-search subagent
 #   expired  — past the deadline
 # ---------------------------------------------------------------------------
 _DEADLINE_WARNING_SECONDS = 300   # 5 min: begin consolidating
-_DEADLINE_CRITICAL_SECONDS = 120  # 2 min: stop retrieval and finalize now
+# A single opus effort=max consolidation turn over a large evidence context can
+# approach 2 minutes, and stage warnings are only read at turn boundaries — 180s
+# reserves a realistic finalization window.
+_DEADLINE_CRITICAL_SECONDS = 180  # 3 min: stop retrieval and finalize now
 # Keep a small safety margin so a dispatched subagent cannot run past the
 # deadline; subagent timeouts are clamped to (remaining - this margin).
 _DEADLINE_SUBAGENT_MARGIN = 20
+# A clamped subagent budget below this cannot produce useful findings (CLI spawn
+# + one model turn alone exceeds it) — refuse the dispatch instead of spawning a
+# subagent that is guaranteed to time out.
+_DEADLINE_SUBAGENT_MIN_BUDGET = 45
 
 
 # ---------------------------------------------------------------------------
@@ -106,6 +113,7 @@ def _build_doc_tools(
     pdf_renderer: PDFRenderer | None = None,
     repl: PythonREPL | None = None,
     text_tools: bool = True,
+    stage_check=None,
 ) -> list:
     """Return @tool-decorated callables for document access, closing over the given instances.
 
@@ -113,8 +121,24 @@ def _build_doc_tools(
     (search_document / read_document / find_pdf_page) are NOT registered as
     direct MCP tools — they are reachable only as Python functions bound inside
     the REPL, so document values flow into computations through code.
+
+    stage_check: optional zero-arg callable returning a deadline stage string
+    (Agent.deadline_stage). When it returns 'critical'/'expired', the expensive
+    PDF render tools refuse with a <TIME_LIMIT> result instead of executing —
+    keeping the system prompt's competition-mode gating claims truthful.
     """
     tools = []
+
+    def _deadline_refusal():
+        """Return a <TIME_LIMIT> tool result when the deadline stage forbids
+        heavy retrieval, or None when execution may proceed."""
+        if stage_check is None or stage_check() not in ("critical", "expired"):
+            return None
+        return {"content": [{"type": "text", "text": (
+            "<TIME_LIMIT>The round deadline is imminent. PDF rendering is disabled. "
+            "Compute and emit your FINAL_ANSWER now from the evidence you already "
+            "have.</TIME_LIMIT>"
+        )}]}
 
     @tool(
         "list_documents",
@@ -292,6 +316,9 @@ def _build_doc_tools(
             },
         )
         async def read_pdf_pages(args):
+            refusal = _deadline_refusal()
+            if refusal is not None:
+                return refusal
             try:
                 content = pdf_renderer.render_pages(args["filename"], args["pages"])
             except Exception as e:
@@ -337,6 +364,9 @@ def _build_doc_tools(
             },
         )
         async def crop_pdf_region(args):
+            refusal = _deadline_refusal()
+            if refusal is not None:
+                return refusal
             try:
                 out_path = pdf_renderer.crop_region(
                     args["filename"],
@@ -477,8 +507,15 @@ async def _run_subagent(
     uid: str | None = None,
     subagent_role: str | None = None,
     subagent_id: str | None = None,
+    partial_holder: list | None = None,
 ) -> str:
-    """Run a subagent query and return the final text."""
+    """Run a subagent query and return the final text.
+
+    partial_holder: optional single-element list the caller keeps a reference
+    to; updated with the latest accumulated text so that when an outer
+    asyncio.wait_for cancels this coroutine, the findings gathered so far are
+    salvageable instead of lost.
+    """
     result_received = asyncio.Event()
 
     def _write(entry: dict):
@@ -551,6 +588,8 @@ async def _run_subagent(
                 for block in message.content:
                     if isinstance(block, TextBlock) and block.text:
                         final_text = block.text
+                        if partial_holder is not None:
+                            partial_holder[0] = final_text
             elif isinstance(message, ResultMessage):
                 if trace_file is not None:
                     _write({
@@ -567,6 +606,8 @@ async def _run_subagent(
                     })
                 if message.result:
                     final_text = message.result
+                    if partial_holder is not None:
+                        partial_holder[0] = final_text
                 result_received.set()
     finally:
         # Explicitly close the generator so the subprocess receives SIGTERM.
@@ -623,6 +664,9 @@ class Agent:
         # evaluation runs (run.py) are unaffected.
         self.deadline_ts = deadline_ts
         self.competition_mode = competition_mode
+        # Best final-candidate text seen so far in the current run; lets a
+        # competition wrapper salvage a partial answer at a hard deadline.
+        self.latest_text = ""
         self.doc_store = DocumentStore()
         self.pdf_renderer = PDFRenderer()
         # PTC port: bind document tools into the orchestrator's REPL so values
@@ -801,6 +845,10 @@ class Agent:
                 for block in message.content:
                     if isinstance(block, TextBlock) and block.text:
                         final_text = block.text
+                        # Exposed so a competition wrapper (run_question.py) can
+                        # salvage the best text so far if it must cancel this
+                        # coroutine at a hard round deadline.
+                        self.latest_text = final_text
             elif isinstance(message, ResultMessage):
                 self._trace_result(message)
                 if message.is_error:
@@ -808,6 +856,7 @@ class Agent:
                     raise RuntimeError(f"Agent session failed (is_error=True): {message.result or final_text}")
                 if message.result:
                     final_text = message.result
+                    self.latest_text = final_text
                 result_received.set()
 
         return final_text
@@ -822,7 +871,10 @@ class Agent:
         text_tools=False: search_document / read_document / find_pdf_page are NOT
         direct orchestrator tools — they are bound inside python_repl (PTC port).
         """
-        tools = _build_doc_tools(self.doc_store, self.pdf_renderer, self.repl, text_tools=False)
+        tools = _build_doc_tools(
+            self.doc_store, self.pdf_renderer, self.repl, text_tools=False,
+            stage_check=self.deadline_stage,
+        )
 
         doc_store = self.doc_store
         cwd = self._cwd
@@ -1045,7 +1097,23 @@ class Agent:
 
         # --- helpers for building subagent coroutines ---
 
-        def _make_search_coro(task_spec: dict, effort: str):
+        def _deadline_budget_section(budget: float | None) -> str:
+            """Competition-mode-only prompt prefix telling a subagent its time
+            budget and to keep findings incrementally reportable, so a timeout
+            salvages partial evidence instead of losing everything."""
+            if not agent_self.competition_mode or budget is None:
+                return ""
+            return (
+                f"[TIME BUDGET] You have at most ~{int(budget)} seconds before you are "
+                "cut off. After EVERY file or source you check, restate your complete "
+                "findings-so-far in your reply text (values + source filenames + flags) "
+                "so nothing is lost if the cutoff lands mid-task. If the budget will not "
+                "cover everything, prioritize covering MORE files quickly over polishing "
+                "any single finding.\n\n"
+            )
+
+        def _make_search_coro(task_spec: dict, effort: str, budget: float | None = None,
+                              partial_holder: list | None = None):
             task = task_spec["task"]
             candidates = task_spec.get("candidate_bulletins", [])
             keywords = task_spec.get("keywords", [])
@@ -1054,6 +1122,7 @@ class Agent:
                 if agent_self._plan_content else ""
             )
             prompt = (
+                f"{_deadline_budget_section(budget)}"
                 f"{plan_section}"
                 f"Search task: {task}\n\n"
                 "MANDATORY: Search ALL of the following bulletins in order. "
@@ -1084,9 +1153,11 @@ class Agent:
                 uid=agent_self.uid,
                 subagent_role="search",
                 subagent_id=sid,
+                partial_holder=partial_holder,
             )
 
-        def _make_web_coro(task_spec: dict, effort: str):
+        def _make_web_coro(task_spec: dict, effort: str, budget: float | None = None,
+                           partial_holder: list | None = None):
             task = task_spec["task"]
             sources = task_spec.get("sources", [])
             plan_section = (
@@ -1095,6 +1166,7 @@ class Agent:
             )
             if sources:
                 prompt = (
+                    f"{_deadline_budget_section(budget)}"
                     f"{plan_section}"
                     f"Research task: {task}\n\n"
                     f"REQUIRED data sources (use ONLY these): {', '.join(sources)}\n\n"
@@ -1102,6 +1174,7 @@ class Agent:
                 )
             else:
                 prompt = (
+                    f"{_deadline_budget_section(budget)}"
                     f"{plan_section}"
                     f"Research task: {task}\n\n"
                     "No specific source required — use the most authoritative source available.\n\n"
@@ -1122,6 +1195,7 @@ class Agent:
                 uid=agent_self.uid,
                 subagent_role="web",
                 subagent_id=sid,
+                partial_holder=partial_holder,
             )
 
         # --- run_parallel_subagents ---
@@ -1216,28 +1290,82 @@ class Agent:
             web_specs = _dedupe_specs(web_specs, ("task", "sources"))
 
             def _clamp_timeout(base: float) -> float:
-                """Shrink a subagent timeout so it cannot run past the deadline."""
+                """Shrink a subagent timeout so retrieval ENDS before the critical
+                finalization window opens (not merely before the deadline itself).
+
+                May return a value below _DEADLINE_SUBAGENT_MIN_BUDGET — the
+                caller must then refuse the dispatch rather than spawn a subagent
+                that is guaranteed to time out.
+                """
+                if not agent_self.competition_mode:
+                    return base
                 remaining = agent_self.remaining_seconds()
                 if remaining is None:
                     return base
-                budget = remaining - _DEADLINE_SUBAGENT_MARGIN
-                # Keep at least a small floor; the critical-stage gate above
-                # already blocks dispatch when almost no time is left.
-                return max(15.0, min(base, budget))
+                budget = remaining - _DEADLINE_CRITICAL_SECONDS - _DEADLINE_SUBAGENT_MARGIN
+                return min(base, budget)
+
+            def _budget_refusal(budget: float) -> str | None:
+                """Refusal text when the clamped budget is too small to be useful.
+
+                Re-checked at semaphore acquisition so tasks queued behind a full
+                semaphore cannot start after the time they were budgeted for has
+                already elapsed.
+                """
+                if budget >= _DEADLINE_SUBAGENT_MIN_BUDGET:
+                    return None
+                secs = agent_self.remaining_seconds()
+                secs = max(0, int(secs)) if secs is not None else 0
+                return (
+                    f"<TIME_LIMIT>Skipped: only {secs}s remain until the round deadline — "
+                    "not enough for this subagent to produce findings. Do NOT re-dispatch. "
+                    "Compute and emit your FINAL_ANSWER now from the evidence you already "
+                    "have.</TIME_LIMIT>"
+                )
 
             async def _run_search(task_spec):
                 async with sem:
-                    return await asyncio.wait_for(
-                        _make_search_coro(task_spec, effort),
-                        timeout=_clamp_timeout(_SUBAGENT_TIMEOUT_SEARCH),
-                    )
+                    budget = _clamp_timeout(_SUBAGENT_TIMEOUT_SEARCH)
+                    refusal = _budget_refusal(budget)
+                    if refusal is not None:
+                        return refusal
+                    holder = [""]
+                    try:
+                        return await asyncio.wait_for(
+                            _make_search_coro(task_spec, effort, budget, holder),
+                            timeout=budget,
+                        )
+                    except asyncio.TimeoutError:
+                        if holder[0]:
+                            return (
+                                f"[PARTIAL RESULT — subagent hit its {int(budget)}s time "
+                                f"budget; findings up to the cutoff follow]\n{holder[0]}"
+                            )
+                        raise TimeoutError(
+                            f"search subagent timed out after {int(budget)}s with no findings"
+                        ) from None
 
             async def _run_web(task_spec):
                 async with sem:
-                    return await asyncio.wait_for(
-                        _make_web_coro(task_spec, effort),
-                        timeout=_clamp_timeout(_SUBAGENT_TIMEOUT_WEB),
-                    )
+                    budget = _clamp_timeout(_SUBAGENT_TIMEOUT_WEB)
+                    refusal = _budget_refusal(budget)
+                    if refusal is not None:
+                        return refusal
+                    holder = [""]
+                    try:
+                        return await asyncio.wait_for(
+                            _make_web_coro(task_spec, effort, budget, holder),
+                            timeout=budget,
+                        )
+                    except asyncio.TimeoutError:
+                        if holder[0]:
+                            return (
+                                f"[PARTIAL RESULT — subagent hit its {int(budget)}s time "
+                                f"budget; findings up to the cutoff follow]\n{holder[0]}"
+                            )
+                        raise TimeoutError(
+                            f"web subagent timed out after {int(budget)}s with no findings"
+                        ) from None
 
             coros = (
                 [_run_search(t) for t in search_specs]

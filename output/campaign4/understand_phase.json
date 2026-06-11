@@ -1,0 +1,1229 @@
+{
+  "kit": {
+    "round_lifecycle": "Statuses (cup_kit/protocol.py RoundStatus): PRE_ROUND, ACTIVE, CLOSED, TRACE_DEADLINE (legal value, no transition reaches it), RESULTS, SKIPPED (defined, never used by practice server). Practice flow (cup_kit/practice_server.py _drive_lifecycle): server boots, then BLOCKS until the first WebSocket client connects (polls every 0.25s \u2014 an agent that never opens WS /v1/team/events sees rounds never start), waits 0.5s, then runs rounds sequentially. Per round: status=ACTIVE, started_at=now, ends_at=started_at+round_seconds (default 180, --round-seconds flag; README suggests 900 for realism), opens_at=started_at+start_delay; submissions dict cleared and resubmits_left reset to MAX_RESUBMITS=3; broadcasts round_started{round_num, ends_at, opens_at, questions}. ROUND_OPEN_DELAY_SECONDS=3 is the live-cup \"3-2-1-Go\" fairness gate, but the practice CLI hard-codes start_delay=0 (not exposed as a flag \u2014 per comment it's \"not useful during local practice\"); a submit before opens_at is rejected with round_not_yet_open (the runtime/reference agent sleep until opens_at to avoid burning the rejection). The window ticks for the full round_seconds regardless of completion \u2014 finishing all questions early only prints an operator log line; the round does NOT close early. At T+round_seconds: status=CLOSED + round_state broadcast; +1.0s: status=RESULTS + broadcast; +2.0s: next round. After the last round all rounds reset to PRE_ROUND, submissions cleared, cycle++; with --once the server exits 0 after one full cycle, otherwise it sleeps 1s and loops back to round 1 forever. Late-submission handling: _validate_submit never reads ends_at \u2014 enforcement is purely the lifecycle timer flipping status to CLOSED, after which submits are rejected with round_not_active (HTTP 200, accepted=false). A submit 1s after nominal close is rejected; a submit milliseconds after ends_at could theoretically still land if the asyncio timer hasn't fired yet. Questions are only included in GET /v1/round/current when status is ACTIVE/CLOSED/RESULTS (empty list during PRE_ROUND); prompts arrive via the round_started WS event. Round questions are addressed by question_id and a submit for an id not in the current round \u2192 question_not_in_round.",
+    "scoring": "Scoring is synchronous at submit time: practice server calls Scorer().score(canonical_answer, answer_text) and returns correct + points_awarded (1.0 or 0.0, nothing else \u2014 no partial credit, no speed component) in the SubmitAcceptedResponse AND pushes a submission_scored WS event. So you get immediate right/wrong feedback per submission \u2014 this is part of the wire contract and is what makes resubmit tokens strategically usable. Scorer (cup_kit/scorer.py, version \"officeqa.cup.scoring.v4\", claimed byte-identical to server-side via contract test) wraps cup_kit/reward.py score_answer with tolerance=0.0 (EXACT base-number match; Scorer supports a tolerance arg but the harness always uses the 0.0 default). Pipeline inside kit score_answer: (1) extract_final_answer_from_xml \u2014 takes the LAST <FINAL_ANSWER>...</FINAL_ANSWER> pair (case-insensitive, DOTALL); no tags \u2192 whole string scored; empty tags \u2192 \"\" \u2192 score 0. (2) _is_direct_answer_only gate (NEW vs parent, very strict): extracted answer must be non-empty, a SINGLE non-empty line, \u2264250 chars; if GT contains numbers, prediction must contain EXACTLY the same COUNT of numbers (years and dates count \u2014 \"543 in 2023\" vs GT \"543\" fails); if GT is purely numeric, prediction may not contain prose beyond numbers/unit words (\"approximately 543\", \"543 (approx)\", \"The answer is 543 million\" all fail; parenthetical qualifiers are NOT stripped here); if GT is text-only, prediction must EQUAL GT after normalization (lowercase, strip quotes, remove (parentheticals), collapse whitespace) \u2014 substring no longer passes. (3) fuzzy_match_answer with tolerance 0.0: text is normalized (unicode minus\u2192hyphen, whitespace collapsed), currency symbols $\u00a3\u20ac\u00a5\u20b9\u00a2\u20a9\u20bd stripped, accounting negatives \"(156.11)\"/\"($156.11)\" converted to -156.11 (paren-wrapped year-like numbers without a currency symbol are left alone), thousands commas removed via \\d{1,3}(?:,\\d{3})+(?:\\.\\d+)? regex. Numbers compared as BASE values with unit words from \u00b120-char context (\"543 million\" base=543 unit=million; \"543\" with no unit is compatible with any GT unit, so \"543\" matches GT \"543 million\" but \"543000000\" does NOT); explicit unit conflict (million vs billion) \u2192 reject. Year-like predictions (1900\u20132100 integers) are filtered unless GT is year-like or has text. Multi-number GT: ALL GT numbers must be found in the prediction (plus text-overlap check). Hybrid answers (\"March 1977\"): numeric part must match AND the text part must overlap. Any prediction containing \"unable to determine\" (case-insensitive) \u2192 automatic wrong, so always submit a best guess. Percent signs are extracted but ignored (\"4.73%\" \u2261 \"4.73\"). correct = score==1.0; points_awarded = 1.0 if correct else 0.0.",
+    "resubmit_semantics": "MAX_RESUBMITS=3 tokens per ROUND, a single pool shared GLOBALLY across all questions in that round (not per-question); state.resubmits_left is reset to 3 at every round start. The first accepted submission to each question is free and never spends a token. A token is spent only when an accepted submission targets a question that already has a prior submission AND the new answer differs from the LATEST prior answer under Scorer.normalize (lowercase, dash unification, thousands-comma removal, strip quotes, remove (parentheticals), collapse whitespace). If normalized-identical \u2192 response carries no_op=true, no token spent, superseded_submission_id=null \u2014 but a new submission record IS still appended and priors marked superseded in history. Supersede semantics: the latest accepted submission unconditionally becomes the scored answer for that question \u2014 even if it is wrong and the prior was right; reverting costs another token (no_op compares only to prior[-1], so A\u2192B\u2192A spends 2 tokens). Rejected submissions spend nothing and create no record. CRITICAL practice-server gap: the no_tokens rejection reason exists in the protocol enum but _validate_submit NEVER returns it and the counter just floors at 0 (max(0, x-1)) \u2014 the practice server accepts unlimited resubmits; the live cup presumably enforces the 3-token limit, so do not calibrate strategy on practice leniency. Since the submit response includes correct/points immediately, the intended play is: submit all answers, then spend up to 3 tokens per round repairing answers that came back wrong.",
+    "rate_limits": "No rate limiting is implemented anywhere in the practice server \u2014 no throttling, no per-team or per-question submission frequency cap. The protocol reserves SubmitRejectionReason.RATE_LIMITED, and cup_kit/agent_runtime.py classifies it (with round_not_active) as one of only two RECOVERABLE rejection reasons that a retry can fix \u2014 strong evidence the live cup does rate-limit submits, with unknown parameters. An agent should treat rate_limited as retry-after-backoff, not terminal.",
+    "payload_caps": "From cup_kit/protocol.py constants, enforced in cup_kit/practice_server.py _validate_submit, in this exact order (payload checks run BEFORE round-state checks, so a malformed late submit reports the payload reason): (1) answer_text whitespace-only/empty \u2192 answer_empty; (2) answer_text > 8,192 chars (MAX_ANSWER_TEXT_CHARS) \u2192 answer_too_long (with submitted_chars/max_chars); (3) reasoning < 100 chars (AGENT_MIN_REASONING_CHARS) \u2192 reasoning_too_short \u2014 ONLY for submission_type=\"agent\"; \"human\" submissions skip this check; (4) reasoning > 200,000 chars (MAX_REASONING_CHARS) \u2192 reasoning_too_long; (5) source_docs > 64 entries (MAX_SOURCE_DOCS_ENTRIES) \u2192 source_docs_too_many; (6) any whitespace-only entry \u2192 source_doc_empty (with source_doc_index); (7) any entry > 512 chars (MAX_SOURCE_DOC_REF_CHARS) \u2192 source_doc_too_long (with index). Empty source_docs list IS accepted \u2014 source_docs_required exists in the enum but is never returned by the kit. Then round-state checks: no/inactive round \u2192 round_not_active; now < started_at+start_delay \u2192 round_not_yet_open; question_id not in current round \u2192 question_not_in_round. question_id itself is pydantic-constrained to 1\u201364 chars (MAX_QUESTION_ID_CHARS) \u2014 violations and other shape errors return HTTP 422, not a typed rejection (CupAPIError in the client). All typed rejections come back as HTTP 200 with accepted=false, and every rejection hard-codes tokens_remaining=0 regardless of the real token count (misleading \u2014 don't read token state from rejections). Note: FINAL_ANSWER extraction happens server-side at scoring, so the wrapped form (reasoning + tags inside answer_text) is fine up to the 8,192-char cap; the scorer's 250-char direct-answer limit applies only to the extracted tag content.",
+    "quirks": [
+      "Practice server never enforces token exhaustion: no_tokens is never returned and resubmits_left floors at 0 while submissions keep being accepted \u2014 unlimited resubmits in practice. The live cup presumably enforces 3. Never tune strategy against this leniency.",
+      "Lifecycle deadlock: rounds never start until the FIRST WebSocket client connects to /v1/team/events. An agent that only polls GET /v1/round/current waits forever.",
+      "Every SubmitRejectedResponse hard-codes tokens_remaining=0 regardless of actual tokens \u2014 token state must be read from accepted responses or /v1/round/current.",
+      "submission_type=\"human\" bypasses the 100-char minimum-reasoning check entirely (reasoning_too_short applies only to type agent).",
+      "speed_bonus is hard-coded False in /v1/team/status and appears nowhere in scoring \u2014 points are strictly 1.0/0.0. No speed incentive exists anywhere in the kit.",
+      "ends_at is never checked at submit time \u2014 late rejection depends on the lifecycle timer flipping status to CLOSED, so a submit microseconds past ends_at can still land; 1s past will be round_not_active.",
+      "Payload validation precedes round-state validation, so error reasons during a closed round can be misleading (e.g., answer_empty instead of round_not_active).",
+      "Latest submission supersedes UNCONDITIONALLY, even if it scores worse than the prior; reverting burns another token (no_op compares only against the latest prior, so A\u2192B\u2192A costs 2 tokens).",
+      "A no_op resubmission still appends a submission record and marks priors superseded in history (cosmetic but visible in /v1/team/status).",
+      "Submit responses carry correct/points immediately \u2014 resubmit-until-correct (up to 3 repairs per round) is fully supported by the wire contract.",
+      "Scorer gate: answer must be ONE line, \u2264250 chars (post-FINAL_ANSWER-extraction), contain EXACTLY the GT's number count (years/dates count as numbers \u2014 never append 'in 2023' or any extra number), zero prose around numeric answers ('approximately', '(approx)', 'The answer is' all fail), and text answers must match exactly (substring no longer passes, unlike the parent scorer).",
+      "Any answer containing 'unable to determine' scores 0 automatically \u2014 always submit a best guess instead.",
+      "Kit takes the LAST <FINAL_ANSWER> pair if several exist (parent's extractor took the first); empty tags score 0.",
+      "Explicit unit conflicts now fail: '543 billion' vs GT '543 million' is wrong in the kit (the parent scorer accepted it because it never compared units). Bare '543' still matches '543 million'.",
+      "Percent signs are ignored ('4.73' \u2261 '4.73%').",
+      "UID0120 revision: GT '[44.00,231.52]' (no space after comma) scores 1.0 on BOTH kit and parent if the submission uses the byte-identical no-space format '44.00,231.52' \u2014 the thousands-regex breakage is symmetric, so it cancels. It only fails for normally formatted answers ('44.00, 231.52'). The 'unfixable from the agent side' note in CLAUDE.md is wrong under exact-format submission.",
+      "README tells you to run python -m pytest tests/ but tests/ does not exist in this checkout (it is gitignored); CONTRACT_TEST.md referenced in protocol.py is also absent.",
+      "This kit copy's reference_agent.py is already customized for a different environment (/net/projects2/SigmaLab/... paths, spawns a gitignored run_question.py that is absent here) \u2014 it will not run as-is from this checkout.",
+      "ROUND_OPEN_DELAY_SECONDS=3 is live-only: the practice CLI hard-codes start_delay=0 with no flag, so round_not_yet_open is never seen in default practice but WILL fire live; the runtime sleeps until opens_at to avoid it.",
+      "Round window never closes early even when all questions are answered \u2014 the full window always elapses.",
+      "Practice auth is permissive (any non-empty bearer token; also accepts X-Cup-Auth header or ?token= on WS); live auth is real."
+    ],
+    "reward_diffs_vs_parent": [
+      "Currency/sign quirk FIXED in kit: kit strips currency symbols ($\u00a3\u20ac\u00a5\u20b9\u00a2\u20a9\u20bd) and converts accounting negatives before number extraction, so '-$156.11' parses as -156.11 (parent: +156.11 \u2014 verified parent scores GT '-156.11' vs '-$156.11' as 0.0, kit 1.0; and parent wrongly accepts '-$156.11' for GT '+156.11', kit correctly rejects). '(156.11)' and '($156.11)' now parse as -156.11 in kit (parent: positive). Paren-wrapped year-like numbers without a currency symbol are left untouched. Keeping '$' out of FINAL_ANSWER remains harmless and parent-safe.",
+      "No-space list quirk PRESENT IN BOTH (identical thousands-comma regex): GT '[44.00,231.52]' vs '44.00, 231.52' fails on both. NEW finding: because the breakage is symmetric, submitting the byte-identical no-space format '44.00,231.52' scores 1.0 on BOTH scorers \u2014 UID0120 is fixable via exact-format submission.",
+      "Kit score_answer extracts <FINAL_ANSWER> itself (LAST pair, case-insensitive, empty tags \u2192 ''); parent score_answer does no extraction at all (its standalone extract_final_answer takes the FIRST match and raises on empty tags).",
+      "Kit adds the _is_direct_answer_only gate, the biggest behavioral change: single non-empty line, \u2264250 chars, numeric GT requires EXACT number-count parity in the prediction (extra years/numbers fail: '543 in 2023' kit 0.0 / parent 1.0), purely-numeric GT forbids any prose ('The answer is 543 million', 'approximately 543', '543 (approx)' all: parent 1.0, kit 0.0), text-only GT requires exact normalized equality instead of substring ('the answer is Federal Reserve': parent 1.0, kit 0.0).",
+      "Kit rejects any prediction containing 'unable to determine' (case-insensitive); parent has no such rule (verified 'unable to determine, maybe 100' vs GT '100': parent 1.0, kit 0.0).",
+      "Kit adds units_compatible checks in BOTH single- and multi-number paths: explicitly conflicting unit words reject ('543 billion' vs GT '543 million': parent 1.0 \u2014 parent never compares units \u2014 kit 0.0). A missing unit on either side stays compatible in both ('543' matches '543 million' in both).",
+      "Kit is exception-safe: empty prediction or any internal error returns 0.0; parent raises ValueError on empty predicted (verified: parent EXC:ValueError, kit 0.0) and propagates extraction errors.",
+      "Kit normalize_text collapses/strips whitespace; parent only converts unicode minus. Kit's text-comparison path also re-collapses whitespace after parenthetical-stripping; parent does not (parent can leave double spaces that break exact match).",
+      "fuzzy_match_answer default tolerance differs (parent 0.05, kit 0.00) but is moot \u2014 both score_answer entry points default to 0.00, and the practice Scorer always passes 0.0.",
+      "Net effect for our agent: everything the parent accepted via leniency (prose wrappers, extra numbers, wrong units, substring text matches) now fails; bare exact-shaped answers in FINAL_ANSWER tags are mandatory. Nothing the kit accepts is rejected by the parent except the currency-sign fixes."
+    ],
+    "competition_day_assumptions": [
+      "README's 'realistic practice competition' recipe says 6 rounds x 15 questions (90 total) with 900s (15-min) windows, 'matching real competition timing' \u2014 this is the only explicit claim about day-of format, and it conflicts with the bundled real_questions.json.",
+      "real_questions.json actually contains 9 rounds: rounds 1-8 with 15 questions each + round 9 with 13 = 133 questions \u2014 exactly the full OfficeQA Pro benchmark, with benchmark UIDs (UID0001...UID0246) AND canonical answers included. So the kit's own 'real' file implies 9 rounds, not 6.",
+      "The kit's .gitignore references real_questions_round1.json, real_questions_round4.json, real_questions_rounds5678.json \u2014 per-round/grouped slices were used locally, hinting the competition runs (or was rehearsed) round-by-round with at least rounds 1, 4, 5-8 as units.",
+      "round_num is documented as valid over 1-10 (README), leaving headroom beyond both 6 and 9 rounds.",
+      "Round types warmup/normal/challenge exist in the protocol and could appear live; the kit always uses 'normal' and NO scoring/behavior difference is implemented for any type \u2014 if challenge rounds score differently live, the kit gives no signal.",
+      "ROUND_OPEN_DELAY_SECONDS=3 is described as the live cup's audience '3-2-1-Go' countdown \u2014 expect a 3s post-start submit gate live (round_not_yet_open) that practice never exercises by default.",
+      "Live cup presumably enforces no_tokens (3 resubmits/round) and rate_limited, both defined in the protocol but never triggered by the practice server; their live parameters are unknown.",
+      "Immediate per-submission scoring feedback (correct + points in the submit response and via WS submission_scored) is part of the wire contract \u2014 plan a submit-then-repair strategy around the 3 resubmit tokens per round.",
+      "Scorer claimed byte-identical to server-side ('officeqa.cup.scoring.v4', guarded by a contract test in the operators' research CI) with tolerance 0.0; whether the live cup uses a nonzero tolerance is not pinned anywhere in the kit.",
+      "On the day only CUP_BASE_URL and CUP_TEAM_TOKEN change; auth becomes real; single-team practice means leaderboard/multi-team dynamics are entirely unobservable from the kit.",
+      "Unknown/unpinned: actual round count and durations, question count per round, whether warmup/challenge rounds occur, speed bonus existence live (field exists, always False in kit, no scoring path), rate-limit parameters, operator-driven lifecycle behavior (practice is timer-driven; live is operator-driven, so PRE_ROUND gaps and SKIPPED rounds are possible live)."
+    ]
+  },
+  "latency": {
+    "runs_analyzed": [
+      "confirmation_full_run2 (best run, 101/133, 133 traces, 8 shards x 7 concurrency)",
+      "full_run_48max (133 traces, 8 shards x 7 concurrency)",
+      "confirmation_full_allrules (133 traces, 8 shards x 7 concurrency)",
+      "unseen_real_c3head_r1 (30 traces, 30-way concurrency, results recovered from git commit 2589440)",
+      "unseen_synth_c3head_r1 (17 traces, 17-way concurrency, results recovered from git commit 2589440)"
+    ],
+    "distribution": "Per-question wall seconds (last ts - first ts of UID*_trace.jsonl). confirmation_full_run2 (n=133): mean 534, median 444, p75 665, p90 930, p95 1037, max 1502. full_run_48max (n=133): mean 679, median 527, p75 795, p90 1153, p95 1958, max 2668 (8 questions >1900s \u2014 this earlier run's extreme tail looks throttling-inflated; later runs at identical concurrency cap near 1500s). confirmation_full_allrules (n=133): mean 553, median 473, p75 673, p90 894, p95 1146, max 1552. unseen_real_c3head_r1 (n=30): mean 473, median 369, p75 569, p90 685, p95 1015, max 1483. unseen_synth_c3head_r1 (n=17, easy convention-neutral set): mean 178, median 178, p75 199, p90 208, p95 221, max 245. Slowness correlates with wrongness: in the best run 11/16 questions >900s were wrong vs a 24% overall wrong rate; the >600s cohort is also wrong-enriched in every run.",
+    "tail_questions": [
+      {
+        "uid": "UID0216",
+        "run": "confirmation_full_run2",
+        "seconds": 1502.1,
+        "correct": false
+      },
+      {
+        "uid": "UID0237",
+        "run": "confirmation_full_run2",
+        "seconds": 1235.3,
+        "correct": false
+      },
+      {
+        "uid": "UID0188",
+        "run": "confirmation_full_run2",
+        "seconds": 1234.6,
+        "correct": false
+      },
+      {
+        "uid": "UID0005",
+        "run": "confirmation_full_run2",
+        "seconds": 1186.5,
+        "correct": true
+      },
+      {
+        "uid": "UID0114",
+        "run": "confirmation_full_run2",
+        "seconds": 1120.5,
+        "correct": false
+      },
+      {
+        "uid": "UID0135",
+        "run": "confirmation_full_run2",
+        "seconds": 1053,
+        "correct": false
+      },
+      {
+        "uid": "UID0059",
+        "run": "confirmation_full_run2",
+        "seconds": 1037.9,
+        "correct": true
+      },
+      {
+        "uid": "UID0147",
+        "run": "confirmation_full_run2",
+        "seconds": 1036.5,
+        "correct": false
+      },
+      {
+        "uid": "UID0203",
+        "run": "confirmation_full_run2",
+        "seconds": 1002.7,
+        "correct": false
+      },
+      {
+        "uid": "UID0193",
+        "run": "confirmation_full_run2",
+        "seconds": 949.7,
+        "correct": false
+      },
+      {
+        "uid": "UID0084",
+        "run": "confirmation_full_run2",
+        "seconds": 943,
+        "correct": false
+      },
+      {
+        "uid": "UID0110",
+        "run": "confirmation_full_run2",
+        "seconds": 941.5,
+        "correct": false
+      },
+      {
+        "uid": "UID0118",
+        "run": "confirmation_full_run2",
+        "seconds": 934.2,
+        "correct": true
+      },
+      {
+        "uid": "UID0056",
+        "run": "confirmation_full_run2",
+        "seconds": 931.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0096",
+        "run": "confirmation_full_run2",
+        "seconds": 924.1,
+        "correct": false
+      },
+      {
+        "uid": "UID0013",
+        "run": "confirmation_full_run2",
+        "seconds": 912.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0036",
+        "run": "confirmation_full_run2",
+        "seconds": 834,
+        "correct": true
+      },
+      {
+        "uid": "UID0219",
+        "run": "confirmation_full_run2",
+        "seconds": 827.9,
+        "correct": true
+      },
+      {
+        "uid": "UID0205",
+        "run": "confirmation_full_run2",
+        "seconds": 815.2,
+        "correct": true
+      },
+      {
+        "uid": "UID0117",
+        "run": "confirmation_full_run2",
+        "seconds": 777.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0039",
+        "run": "confirmation_full_run2",
+        "seconds": 774.7,
+        "correct": false
+      },
+      {
+        "uid": "UID0028",
+        "run": "confirmation_full_run2",
+        "seconds": 759,
+        "correct": true
+      },
+      {
+        "uid": "UID0246",
+        "run": "confirmation_full_run2",
+        "seconds": 756.9,
+        "correct": true
+      },
+      {
+        "uid": "UID0140",
+        "run": "confirmation_full_run2",
+        "seconds": 750.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0018",
+        "run": "confirmation_full_run2",
+        "seconds": 740,
+        "correct": true
+      },
+      {
+        "uid": "UID0179",
+        "run": "confirmation_full_run2",
+        "seconds": 731.6,
+        "correct": false
+      },
+      {
+        "uid": "UID0027",
+        "run": "confirmation_full_run2",
+        "seconds": 727.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0233",
+        "run": "confirmation_full_run2",
+        "seconds": 725.4,
+        "correct": true
+      },
+      {
+        "uid": "UID0240",
+        "run": "confirmation_full_run2",
+        "seconds": 707.1,
+        "correct": false
+      },
+      {
+        "uid": "UID0077",
+        "run": "confirmation_full_run2",
+        "seconds": 690.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0025",
+        "run": "confirmation_full_run2",
+        "seconds": 689.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0019",
+        "run": "confirmation_full_run2",
+        "seconds": 688.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0010",
+        "run": "confirmation_full_run2",
+        "seconds": 677.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0109",
+        "run": "confirmation_full_run2",
+        "seconds": 664.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0174",
+        "run": "confirmation_full_run2",
+        "seconds": 662.2,
+        "correct": true
+      },
+      {
+        "uid": "UID0093",
+        "run": "confirmation_full_run2",
+        "seconds": 661,
+        "correct": true
+      },
+      {
+        "uid": "UID0172",
+        "run": "confirmation_full_run2",
+        "seconds": 634.2,
+        "correct": false
+      },
+      {
+        "uid": "UID0083",
+        "run": "confirmation_full_run2",
+        "seconds": 630,
+        "correct": true
+      },
+      {
+        "uid": "UID0057",
+        "run": "confirmation_full_run2",
+        "seconds": 627.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0007",
+        "run": "confirmation_full_run2",
+        "seconds": 619.2,
+        "correct": true
+      },
+      {
+        "uid": "UID0100",
+        "run": "confirmation_full_run2",
+        "seconds": 601.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0203",
+        "run": "full_run_48max",
+        "seconds": 2668.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0205",
+        "run": "full_run_48max",
+        "seconds": 2486.9,
+        "correct": true
+      },
+      {
+        "uid": "UID0121",
+        "run": "full_run_48max",
+        "seconds": 2416,
+        "correct": true
+      },
+      {
+        "uid": "UID0101",
+        "run": "full_run_48max",
+        "seconds": 2247.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0194",
+        "run": "full_run_48max",
+        "seconds": 2126,
+        "correct": false
+      },
+      {
+        "uid": "UID0177",
+        "run": "full_run_48max",
+        "seconds": 2025,
+        "correct": true
+      },
+      {
+        "uid": "UID0086",
+        "run": "full_run_48max",
+        "seconds": 2012.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0211",
+        "run": "full_run_48max",
+        "seconds": 1921.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0147",
+        "run": "full_run_48max",
+        "seconds": 1560.2,
+        "correct": false
+      },
+      {
+        "uid": "UID0246",
+        "run": "full_run_48max",
+        "seconds": 1326.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0118",
+        "run": "full_run_48max",
+        "seconds": 1288.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0059",
+        "run": "full_run_48max",
+        "seconds": 1196.8,
+        "correct": false
+      },
+      {
+        "uid": "UID0140",
+        "run": "full_run_48max",
+        "seconds": 1194.3,
+        "correct": false
+      },
+      {
+        "uid": "UID0182",
+        "run": "full_run_48max",
+        "seconds": 1154.1,
+        "correct": false
+      },
+      {
+        "uid": "UID0013",
+        "run": "full_run_48max",
+        "seconds": 1146.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0193",
+        "run": "full_run_48max",
+        "seconds": 1112.3,
+        "correct": false
+      },
+      {
+        "uid": "UID0216",
+        "run": "full_run_48max",
+        "seconds": 1078,
+        "correct": false
+      },
+      {
+        "uid": "UID0111",
+        "run": "full_run_48max",
+        "seconds": 1055.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0135",
+        "run": "full_run_48max",
+        "seconds": 1043,
+        "correct": false
+      },
+      {
+        "uid": "UID0005",
+        "run": "full_run_48max",
+        "seconds": 1024.4,
+        "correct": true
+      },
+      {
+        "uid": "UID0058",
+        "run": "full_run_48max",
+        "seconds": 1005.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0240",
+        "run": "full_run_48max",
+        "seconds": 979.5,
+        "correct": false
+      },
+      {
+        "uid": "UID0179",
+        "run": "full_run_48max",
+        "seconds": 970,
+        "correct": false
+      },
+      {
+        "uid": "UID0188",
+        "run": "full_run_48max",
+        "seconds": 970,
+        "correct": false
+      },
+      {
+        "uid": "UID0083",
+        "run": "full_run_48max",
+        "seconds": 936.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0244",
+        "run": "full_run_48max",
+        "seconds": 920.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0093",
+        "run": "full_run_48max",
+        "seconds": 890,
+        "correct": false
+      },
+      {
+        "uid": "UID0114",
+        "run": "full_run_48max",
+        "seconds": 860.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0049",
+        "run": "full_run_48max",
+        "seconds": 829.1,
+        "correct": false
+      },
+      {
+        "uid": "UID0096",
+        "run": "full_run_48max",
+        "seconds": 827.8,
+        "correct": false
+      },
+      {
+        "uid": "UID0165",
+        "run": "full_run_48max",
+        "seconds": 822.3,
+        "correct": false
+      },
+      {
+        "uid": "UID0036",
+        "run": "full_run_48max",
+        "seconds": 814.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0056",
+        "run": "full_run_48max",
+        "seconds": 802.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0084",
+        "run": "full_run_48max",
+        "seconds": 795,
+        "correct": true
+      },
+      {
+        "uid": "UID0222",
+        "run": "full_run_48max",
+        "seconds": 738.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0019",
+        "run": "full_run_48max",
+        "seconds": 731.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0219",
+        "run": "full_run_48max",
+        "seconds": 723.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0039",
+        "run": "full_run_48max",
+        "seconds": 705.3,
+        "correct": false
+      },
+      {
+        "uid": "UID0010",
+        "run": "full_run_48max",
+        "seconds": 704.9,
+        "correct": true
+      },
+      {
+        "uid": "UID0237",
+        "run": "full_run_48max",
+        "seconds": 701.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0028",
+        "run": "full_run_48max",
+        "seconds": 689.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0012",
+        "run": "full_run_48max",
+        "seconds": 685.3,
+        "correct": false
+      },
+      {
+        "uid": "UID0110",
+        "run": "full_run_48max",
+        "seconds": 674.3,
+        "correct": false
+      },
+      {
+        "uid": "UID0154",
+        "run": "full_run_48max",
+        "seconds": 655.4,
+        "correct": false
+      },
+      {
+        "uid": "UID0030",
+        "run": "full_run_48max",
+        "seconds": 652.2,
+        "correct": false
+      },
+      {
+        "uid": "UID0113",
+        "run": "full_run_48max",
+        "seconds": 650.4,
+        "correct": false
+      },
+      {
+        "uid": "UID0007",
+        "run": "full_run_48max",
+        "seconds": 642.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0025",
+        "run": "full_run_48max",
+        "seconds": 641.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0238",
+        "run": "full_run_48max",
+        "seconds": 633,
+        "correct": false
+      },
+      {
+        "uid": "UID0069",
+        "run": "full_run_48max",
+        "seconds": 612.2,
+        "correct": false
+      },
+      {
+        "uid": "UID0001",
+        "run": "full_run_48max",
+        "seconds": 610.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0057",
+        "run": "full_run_48max",
+        "seconds": 601.5,
+        "correct": true
+      },
+      {
+        "uid": "UID0093",
+        "run": "confirmation_full_allrules",
+        "seconds": 1551.5,
+        "correct": false
+      },
+      {
+        "uid": "UID0216",
+        "run": "confirmation_full_allrules",
+        "seconds": 1424.4,
+        "correct": false
+      },
+      {
+        "uid": "UID0188",
+        "run": "confirmation_full_allrules",
+        "seconds": 1341.9,
+        "correct": false
+      },
+      {
+        "uid": "UID0056",
+        "run": "confirmation_full_allrules",
+        "seconds": 1332,
+        "correct": true
+      },
+      {
+        "uid": "UID0147",
+        "run": "confirmation_full_allrules",
+        "seconds": 1191.2,
+        "correct": false
+      },
+      {
+        "uid": "UID0114",
+        "run": "confirmation_full_allrules",
+        "seconds": 1156.8,
+        "correct": false
+      },
+      {
+        "uid": "UID0203",
+        "run": "confirmation_full_allrules",
+        "seconds": 1145.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0118",
+        "run": "confirmation_full_allrules",
+        "seconds": 1145.5,
+        "correct": true
+      },
+      {
+        "uid": "UID0240",
+        "run": "confirmation_full_allrules",
+        "seconds": 1139.5,
+        "correct": false
+      },
+      {
+        "uid": "UID0013",
+        "run": "confirmation_full_allrules",
+        "seconds": 988.5,
+        "correct": true
+      },
+      {
+        "uid": "UID0135",
+        "run": "confirmation_full_allrules",
+        "seconds": 973.9,
+        "correct": false
+      },
+      {
+        "uid": "UID0219",
+        "run": "confirmation_full_allrules",
+        "seconds": 915,
+        "correct": false
+      },
+      {
+        "uid": "UID0140",
+        "run": "confirmation_full_allrules",
+        "seconds": 905.4,
+        "correct": true
+      },
+      {
+        "uid": "UID0179",
+        "run": "confirmation_full_allrules",
+        "seconds": 899.9,
+        "correct": false
+      },
+      {
+        "uid": "UID0028",
+        "run": "confirmation_full_allrules",
+        "seconds": 868.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0059",
+        "run": "confirmation_full_allrules",
+        "seconds": 860.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0083",
+        "run": "confirmation_full_allrules",
+        "seconds": 855.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0246",
+        "run": "confirmation_full_allrules",
+        "seconds": 848.9,
+        "correct": true
+      },
+      {
+        "uid": "UID0124",
+        "run": "confirmation_full_allrules",
+        "seconds": 848.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0096",
+        "run": "confirmation_full_allrules",
+        "seconds": 814.1,
+        "correct": false
+      },
+      {
+        "uid": "UID0007",
+        "run": "confirmation_full_allrules",
+        "seconds": 767.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0110",
+        "run": "confirmation_full_allrules",
+        "seconds": 758.1,
+        "correct": false
+      },
+      {
+        "uid": "UID0025",
+        "run": "confirmation_full_allrules",
+        "seconds": 752.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0244",
+        "run": "confirmation_full_allrules",
+        "seconds": 741.4,
+        "correct": false
+      },
+      {
+        "uid": "UID0012",
+        "run": "confirmation_full_allrules",
+        "seconds": 735,
+        "correct": false
+      },
+      {
+        "uid": "UID0049",
+        "run": "confirmation_full_allrules",
+        "seconds": 727.9,
+        "correct": false
+      },
+      {
+        "uid": "UID0073",
+        "run": "confirmation_full_allrules",
+        "seconds": 727.9,
+        "correct": true
+      },
+      {
+        "uid": "UID0036",
+        "run": "confirmation_full_allrules",
+        "seconds": 719.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0193",
+        "run": "confirmation_full_allrules",
+        "seconds": 712.9,
+        "correct": false
+      },
+      {
+        "uid": "UID0165",
+        "run": "confirmation_full_allrules",
+        "seconds": 708.6,
+        "correct": false
+      },
+      {
+        "uid": "UID0148",
+        "run": "confirmation_full_allrules",
+        "seconds": 693.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0149",
+        "run": "confirmation_full_allrules",
+        "seconds": 691.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0010",
+        "run": "confirmation_full_allrules",
+        "seconds": 688.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0084",
+        "run": "confirmation_full_allrules",
+        "seconds": 673.2,
+        "correct": false
+      },
+      {
+        "uid": "UID0121",
+        "run": "confirmation_full_allrules",
+        "seconds": 664.5,
+        "correct": false
+      },
+      {
+        "uid": "UID0113",
+        "run": "confirmation_full_allrules",
+        "seconds": 658.9,
+        "correct": false
+      },
+      {
+        "uid": "UID0150",
+        "run": "confirmation_full_allrules",
+        "seconds": 658.9,
+        "correct": true
+      },
+      {
+        "uid": "UID0205",
+        "run": "confirmation_full_allrules",
+        "seconds": 652.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0057",
+        "run": "confirmation_full_allrules",
+        "seconds": 652.6,
+        "correct": true
+      },
+      {
+        "uid": "UID0027",
+        "run": "confirmation_full_allrules",
+        "seconds": 652.2,
+        "correct": true
+      },
+      {
+        "uid": "UID0177",
+        "run": "confirmation_full_allrules",
+        "seconds": 643,
+        "correct": true
+      },
+      {
+        "uid": "UID0042",
+        "run": "confirmation_full_allrules",
+        "seconds": 611.3,
+        "correct": true
+      },
+      {
+        "uid": "UID0005",
+        "run": "confirmation_full_allrules",
+        "seconds": 610.4,
+        "correct": false
+      },
+      {
+        "uid": "UID0182",
+        "run": "confirmation_full_allrules",
+        "seconds": 610.1,
+        "correct": true
+      },
+      {
+        "uid": "UID0004",
+        "run": "confirmation_full_allrules",
+        "seconds": 601.7,
+        "correct": true
+      },
+      {
+        "uid": "UID0014",
+        "run": "unseen_real_c3head_r1",
+        "seconds": 1482.7,
+        "correct": false
+      },
+      {
+        "uid": "UID0171",
+        "run": "unseen_real_c3head_r1",
+        "seconds": 1061.9,
+        "correct": false
+      },
+      {
+        "uid": "UID0158",
+        "run": "unseen_real_c3head_r1",
+        "seconds": 956.6,
+        "correct": false
+      },
+      {
+        "uid": "UID0210",
+        "run": "unseen_real_c3head_r1",
+        "seconds": 654.8,
+        "correct": true
+      },
+      {
+        "uid": "UID0091",
+        "run": "unseen_real_c3head_r1",
+        "seconds": 644.5,
+        "correct": true
+      },
+      {
+        "uid": "UID0099",
+        "run": "unseen_real_c3head_r1",
+        "seconds": 641.8,
+        "correct": true
+      }
+    ],
+    "tail_drivers": [
+      "Sequential subagent waves are the dominant cost in every slow trace: 1-5 run_parallel_subagents calls per question, each blocking the orchestrator 103-489s, totaling 50-80% of wall. Example UID0114 (1121s): 5 sequential waves = 896s of 1121s. Example UID0216 (1502s): 3 search waves = 1013s (279s+297s+437s).",
+      "Post-wave orchestrator ingestion turns at opus-4-8 effort=max often exceed the subagent work itself: the wave-blocked gap = max subagent duration (45-172s recorded) + a single 100-320s orchestrator turn ingesting the reports. UID0216 wave 3: both subagents finished 168s after dispatch, then ~270s before the next orchestrator event. UID0237's single wave: 3 subagents all done in 167s, but wave blocked 489s (~320s ingest turn). UID0114 wave 1: 5 subagents all done within 82s, wave blocked 312s (~230s ingest).",
+      "Single-web-task follow-up waves are pure serialization overhead: UID0114 ran three consecutive waves of exactly 1 web task each (113s, 130s, 146s); UID0188 ran two (103s, 131s). Each pays full subagent-spawn + ingest overhead for one fetch.",
+      "Fixed pre-dispatch ritual costs 136-262s before any evidence gathering: the lookup_terminology turn alone took 56s (UID0114), 63s (UID0216), 98s (UID0188), 171s (UID0237), 177s (UID0005); write_plan adds ~28-33s; initial ToolSearch schema loads 7-41s.",
+      "Phase 4.75 code-grounding / Phase 4.6 arbitration via python_repl adds 35-475s after evidence is in: UID0237 spent 475s in 5 repl turns including a single 343s regex-extraction-over-multiple-bulletins turn and a 107s grounding re-extraction; UID0216 spent 257s across 14 repl turns (one 133s turn comparing denominator candidates); UID0005 spent 190s across 6 repl turns.",
+      "Orchestrator-direct web verification can rival the wave phase: UID0188 spent ~460s (offsets 802-1186s) on direct WebSearch/WebFetch turns (27-68s each) plus Bash turns downloading and pandas-parsing a USGS xlsx (73s, 41s) to cross-check silver prices across 3+ sources \u2014 after its subagent waves were already done.",
+      "PDF render/read is NOT a tail driver: zero read_pdf_pages/crop_pdf_region calls in any of the 5 slowest traces \u2014 the tail consists of multi-year-series and web-corroboration questions, not chart questions.",
+      "Final-answer emission adds nothing: FINAL_ANSWER lands on the last event (0s tail after it) in all 5 traces; the verification text phases (4.5/4.6) immediately preceding it are 18-50s.",
+      "Slow correlates with wrong: 11/16 questions >900s in the best run were incorrect vs 24% wrong overall \u2014 long tails are mostly questions the agent was going to get wrong anyway (extended arbitration), so a deadline cutoff costs less accuracy than the raw miss fraction suggests."
+    ],
+    "window_fit": "Fraction of questions exceeding each window, per run \u2014 900s: 12.0% (16/133) confirmation_full_run2, 19.5% (26/133) full_run_48max, 9.8% (13/133) confirmation_full_allrules, 10.0% (3/30) unseen_real, 0% unseen_synth. 780s: 14.3% / 25.6% / 15.0% / 10.0% / 0%. 720s (900s minus ~3min safety margin): 21.1% / 27.8% / 20.3% / 10.0% / 0%. 600s: 30.8% / 39.1% / 33.8% / 20.0% / 0%. Summary: roughly 10-20% of questions would blow a 900s round window outright and 20-28% would miss a 720s submit-by deadline. CONCURRENCY CAVEAT (quantified, not hidden): the three full runs executed 56 questions concurrently (8 shards x 7) on this 64-core box and unseen_real ran 30-way, so these wall times include API throttling/queueing well above the competition's 15-concurrent regime \u2014 they are upper bounds. Evidence the regime matters: full_run_48max's 8 questions >1900s (max 2668s) at the same nominal concurrency as the confirmation runs (max ~1500s) look throttling-inflated, and unseen_real at 30-way still hit 10% >900s. But the regime does not erase the tail: the structural floor per slow question \u2014 140-260s pre-dispatch ritual + 2-5 sequential waves at 100-490s each (subagent critical path plus 100-320s effort=max ingest turns) + 35-475s repl grounding \u2014 is intrinsic agent design, so 3+-wave questions will exceed 900s even unthrottled. The 0% miss rate on unseen_synth (easy set, mean 178s) shows difficulty, not fixed overhead, drives the tail.",
+    "artifact_path": "/root/src/databricks-grounded-reasoning-cup/agent_design/output/campaign4/latency_per_uid.json"
+  },
+  "levers": {
+    "phase_map": "LIFECYCLE OF ONE QUESTION (all timings measured from output/logs/confirmation_full_run2_traces, n=133, opus-4-8 orchestrator effort=max): total wall mean 534s / median 444s / p90 932s / max 1502s. Orchestrator turns: mean 12.2 / median 11 / max 29 (budget 80). Batch wall-clock = question-minutes/concurrency + slowest question, so the p90/max tail dominates round latency.\n\n[A] STARTUP (~5-15s): run.py builds Agent() in-process (opens trace file, builds DocumentStore + PDFRenderer + PythonREPL with doc bindings, in-process MCP server \u2014 all cheap). The cost is the SDK query() spawning a claude CLI node subprocess (node boot + config/plugin load + MCP handshake). Shim (scripts/claude_code_sdk_shim.py) routes to CLAUDE_CODE_SDK_CLI_PATH > ~/.local/bin/claude > PATH, translates bypassPermissions -> default mode + allowlist (+ToolSearch/TodoWrite/Grep/Glob), renames --debug-to-stderr -> --debug. Each subagent and each reformat backstop is ANOTHER fresh CLI subprocess (~4-5 spawns/question total; ~2.75 claude procs x ~1GB concurrent per question).\n\n[B] FIRST TURN TAX: MCP tool schemas arrive deferred, so on 133/133 questions the orchestrator's literal first turn is ToolSearch select:mcp__officeqa__... (180 calls/run, ~7s turn-gap each, ~1.35/question) before it can obey \"lookup_terminology MUST be first\".\n\n[C] PHASE 1 \u2014 terminology + plan (pre-dispatch span: mean 133s / median 126s / p90 187s / max 302s). System prompt mandates lookup_terminology (local dict, instant) then write_plan (local file write, instant) before anything else. Nearly all of the 133s is effort=max orchestrator thinking around these two trivial tool calls. Strictly serial with everything after it.\n\n[D] PHASE 2 \u2014 subagent waves (retrieval span first-dispatch -> last subagent_result: mean 165s / median 113s / p90 404s / max 784s). Single dispatch tool run_parallel_subagents (the only entry point; single-type tools deliberately absent). 179 dispatch calls / 133 questions: median 1 wave, p90 3, max 5. Inside one wave: specs deduped, then asyncio.gather over coroutines each gated by asyncio.Semaphore(max_subagents=5) (created lazily) and asyncio.wait_for(180s search / 90s web; in competition mode clamped to remaining-20s margin, floor 15s). Wave latency = MAX over members (straggler-pinned); >5 tasks serialize behind the semaphore. Subagents per question mean 3.1. Search subagent (max_turns=40, all doc tools + Read, shares orchestrator DocumentStore cache, fresh PDFRenderer): mean 87s / median 79s / p90 139s / max 176s. Web subagent (max_turns=20, WebSearch/WebFetch/fetch_url): mean 46s / max 81s. FAILURE TAX: 38/416 search (9%) and 31/63 web (49%!) sessions died with no result (wait_for timeout or crash) \u2014 each pins its wave to the full 180s/90s AND the system prompt mandates re-dispatch up to 3 attempts, spawning sequential extra waves. Subagent effort defaults to 'high' (orchestrator-selectable per dispatch); orchestrator effort=max is separate.\n\n[E] PHASES 3-5 \u2014 commit/compute/verify/answer (post-retrieval span: mean 238s / median 196s / p90 470s / max 900s \u2014 THE LARGEST PHASE). Sequence mandated by system_prompt.md: Phase 3 commit-to-documents (verification budget: <=2 python_repl ambiguity blocks); Phase 4 code-mediated extraction (python_repl 737 calls/run = 5.5/question; PythonREPL.execute is synchronous exec() \u2014 it BLOCKS the shard's event loop, stalling co-scheduled questions' message pumps); Phase 4.5 semantic verification (Check 0 plan compliance + Check 1 methodology + Check 2 modifiers \u2014 pure thinking turns); Phase 4.6 candidate arbitration (mandatory when alternatives exist \u2014 this is the accuracy backbone per campaigns 2-3); Phase 4.75 source-grounding assertion (1 mandatory python_repl block asserting every input digit-string appears in its claimed source); Phase 5 REASONING + FINAL_ANSWER emission. Inter-turn gap overall: mean 15.9s / median 3.9s / p90 29.7s (effort=max thinking dominates).\n\n[F] PDF PATH: find_pdf_page iterates fitz get_text over every page in-process (synchronous, blocks event loop). read_pdf_pages renders at 120 DPI to agent/tmp/officeqa_*.jpg with atomic temp+rename (cache shared across concurrent runs, last-writer-wins); it returns PATHS only (create_sdk_mcp_server drops image blocks) so the orchestrator burns an EXTRA turn calling Read per image. crop_pdf_region renders at 216 DPI. Budget: 1 page render + 3 crops per pass; used on ~11+19 calls/run.\n\n[G] TURN WARNINGS + 2s POLL: prompt_stream() keeps the stdin stream open, waking every 2s (asyncio.wait_for(result_received, 2.0)) to check turn fraction against thresholds (0.75/0.85/0.95 of max_turns=80 -> turns 60/68/76 \u2014 with observed max 29 turns these NEVER fire in practice) and competition deadline stages (warning <300s: stop new retrieval; critical <120s: finalize now; subagent dispatch + fetch_url hard-refuse with <TIME_LIMIT> at critical). run.py never passes deadline_ts/competition_mode, so pacing is dormant in eval runs.\n\n[H] BACKSTOP: if the episode ends without <FINAL_ANSWER> tags, run.py runs reformat_answer() \u2014 a fresh CLI spawn, same opus model, effort=low, max_turns=1, no tools (~10-20s, fires rarely).\n\nSERIALIZATION POINTS THAT COULD OVERLAP: (1) Phase 1 planning (133s) strictly precedes dispatch though subagent prompts only need the plan text; (2) gather() straggler-pinning \u2014 orchestrator sits idle during the whole wave; (3) re-dispatch of failed subagents is a sequential extra wave; (4) read_pdf_pages -> Read is two turns; (5) verification phases 4.5/4.6/4.75 run as separate sequential thinking turns; (6) synchronous repl/fitz calls block the shared event loop across co-scheduled questions in a shard.",
+    "levers": [
+      {
+        "name": "Fix/fail-fast the 49% web-subagent death rate",
+        "mechanism": "31/63 web subagents die with no result, pinning their wave to the full 90s timeout and triggering mandated re-dispatch waves. Diagnose via the *_stderr.log sidecars (likely WebFetch hangs / CLI crashes); add fast-fail on hung fetches and return partial findings before timeout.",
+        "expected_saving": "30-90s on web-task questions; pulls p90 retrieval span (404s) down materially since failed waves are the multi-wave driver",
+        "quality_risk": "Low \u2014 making subagents COMPLETE more often is pure win; no arbitration rule is touched. Only risk is if fail-fast returns thinner evidence than a retry would have.",
+        "effort": "M"
+      },
+      {
+        "name": "Lower subagent timeouts (web 90->60s, search 180->150s)",
+        "mechanism": "Edit _SUBAGENT_TIMEOUT_SEARCH/_SUBAGENT_TIMEOUT_WEB constants in agent/agent.py (asyncio.wait_for caps). Web median is 43s/max 81s; search median 79s/p90 139s, only 5/416 exceed 170s \u2014 the timeout mostly prices dead sessions, not productive ones.",
+        "expected_saving": "20-40s mean per question with a failed subagent; 60-120s on multi-wave tail questions",
+        "quality_risk": "Medium \u2014 a killed search agent loses its vintage sweep; the 4c settled-value carve-out REQUIRES full forward-window revision sweeps before the orchestrator commits, so over-aggressive cuts (e.g. 120s, below p90=139s) would starve the vintage policy and could backfire via extra re-dispatch waves. 150s search is the safe edge; validate with run_repeats x3.",
+        "effort": "S"
+      },
+      {
+        "name": "Deadline-gated compression of verification phases 4.5/4.75",
+        "mechanism": "Post-retrieval is the biggest block (mean 238s / p90 470s). Add a system-prompt clause: at deadline stage 'warning', merge Phase 4.5's three checks + Phase 4.75's grounding assertion into ONE combined turn + ONE repl block; at 'critical' the prompt already says skip optional verification. Wire-up exists (deadline_stage(), stage warnings, tool gates) \u2014 only prompt text changes.",
+        "expected_saving": "60-150s on deadline-pressed questions (3-5 thinking turns at 16-30s each)",
+        "quality_risk": "HIGH if unconditional: campaigns 2-3 proved arbitration is the accuracy bottleneck \u2014 Phase 4.6 must NEVER be skipped (failed questions are ones where the right value was computed then rejected/selected by rule), and 4.75 catches transcription errors. Gate strictly on competition deadline stages so ample-time behavior is byte-identical; adversarially verify the rule change like any other rule.",
+        "effort": "M"
+      },
+      {
+        "name": "One-turn finalization (faster FINAL_ANSWER emission)",
+        "mechanism": "Prompt instruction: once Phase 4.75 passes, emit the terse bulleted REASONING block and <FINAL_ANSWER> in the SAME turn; forbid re-derivation prose. Currently the final recap often spends 1-2 extra effort=max turns.",
+        "expected_saving": "15-45s per question (1-2 turns at p90 30s/turn)",
+        "quality_risk": "Low \u2014 formatting rules (Rules 1-5) still apply and the run.py reformat backstop remains; REASONING content is not scored.",
+        "effort": "S"
+      },
+      {
+        "name": "Eliminate the first-turn ToolSearch tax",
+        "mechanism": "Every question burns its first turn(s) on ToolSearch select:mcp__officeqa__... because MCP tool schemas load deferred (180 calls/run, ~7s each, 1.35/question). Preload schemas: pass the SDK/CLI option to disable deferred tool loading for these few tools, or pin the small officeqa toolset as non-deferred.",
+        "expected_saving": "~10s per question, plus one less turn of context churn",
+        "quality_risk": "None \u2014 the model immediately calls lookup_terminology as mandated instead of fetching schemas first.",
+        "effort": "S"
+      },
+      {
+        "name": "Subagent effort high->medium",
+        "mechanism": "run_parallel_subagents schema default effort='high' applies to all subagents; subagent work is mechanical locate-and-quote under a strict protocol. Change default (or clamp) to 'medium'. NOTE: campaign-3's max~=high~=xhigh finding was orchestrator-only; do not touch orchestrator effort=max.",
+        "expected_saving": "~20-30% off subagent runtime: ~20-30s per wave (search mean 87s), more on multi-wave questions",
+        "quality_risk": "Medium \u2014 under-thorough sweeps under-report editions/vintages and the orchestrator's vintage policy (the rule backbone) only works on complete evidence; candidate-table enumeration is mandated and effort-sensitive. Requires x3 subset validation + agreement-rate check before landing.",
+        "effort": "S"
+      },
+      {
+        "name": "Early-stop heuristic when evidence converges",
+        "mechanism": "Prompt rule: if wave 1 covered the FULL mandated candidate window and every edition prints the identical value with no p/r flags and no carve-out class applies, skip confirmation waves and the 2-block ambiguity budget; go straight to Phase 4. 46 of 179 dispatches are wave-2+ \u2014 some are redundant confirmation.",
+        "expected_saving": "100-200s on multi-wave questions (p90 retrieval 404s -> ~140s)",
+        "quality_risk": "Medium \u2014 must be written so it can NEVER bypass full-window coverage or the 4c settlement-window sweep (absence of revision in a short window is not proof; that exact failure mode is why the rules exist). Only legal target is duplicate-confirmation waves.",
+        "effort": "M"
+      },
+      {
+        "name": "Trim Phase-1 planning deliberation",
+        "mechanism": "Pre-dispatch is 133s mean for two instant local tool calls \u2014 all model thinking. Prompt tweak: 'plan tersely; the plan file is consumed by subagents, not graded' + encourage emitting lookup_terminology->write_plan->run_parallel_subagents in consecutive turns without interleaved essays.",
+        "expected_saving": "30-60s per question",
+        "quality_risk": "Medium \u2014 semantic_plan lock-in is what Phase 4.5 Check 0 verifies against and plan content is embedded in every subagent prompt; degrade verbosity, never fields. Validate that keyword layering quality holds.",
+        "effort": "M"
+      },
+      {
+        "name": "CLI spawn overhead: minimal CLAUDE_CONFIG_DIR + pinned CLI",
+        "mechanism": "4-5 CLI subprocess spawns per question (orchestrator + ~3.1 subagents + reformat), each paying node boot + user config/plugin/hook load + update check. Point CLAUDE_CONFIG_DIR at a prebuilt minimal config (no plugins/hooks), pin via CLAUDE_CODE_SDK_CLI_PATH (shim already honors it), disable auto-update/telemetry env vars.",
+        "expected_saving": "~10-30s per question (2-6s per spawn x 4-5 spawns)",
+        "quality_risk": "None if the pinned CLI still supports --effort and the shim allowlist behavior is verified with the smoke test first.",
+        "effort": "S"
+      },
+      {
+        "name": "max_turns 80->48 (re-arm the turn countdown)",
+        "mechanism": "Observed turns: mean 12.2, max 29 \u2014 thresholds at 60/68/76 never fire, so runaway questions (the 1500s tail) get no pressure. At 48, warnings land at turns 36/41/46: above observed max but actually engaged on pathologicals.",
+        "expected_saving": "Negligible on median; bounds the 1500s tail \u2014 worth 200-500s on the worst questions, which set sharded-run wall clock",
+        "quality_risk": "Low-medium \u2014 observed max 29 leaves headroom, but an unusually deep question gets squeezed into consolidation; the warnings produce a formatted best-estimate rather than truncation, so failure mode is graceful.",
+        "effort": "S"
+      },
+      {
+        "name": "Return PDF images inline instead of path+Read",
+        "mechanism": "read_pdf_pages returns file paths because create_sdk_mcp_server historically dropped image blocks, forcing an extra orchestrator turn per image to Read it. Check whether the current claude_agent_sdk supports image content blocks from in-process MCP tools; if so return base64 images directly.",
+        "expected_saving": "15-40s on the ~10% of questions touching PDFs (1-2 turns each, also applies inside search subagents)",
+        "quality_risk": "Low \u2014 same pixels, fewer turns; verify the SDK actually renders the image to the model before landing.",
+        "effort": "M"
+      },
+      {
+        "name": "Move repl/fitz execution off the event loop",
+        "mechanism": "PythonREPL.execute (sync exec of corpus-parsing code over 1M-char texts) and find_pdf_page (fitz full-document text scan) run synchronously inside async tool handlers, blocking the entire shard's asyncio loop \u2014 head-of-line blocking for all co-scheduled questions' message pumps and 2s pollers. Wrap in asyncio.to_thread.",
+        "expected_saving": "No single-question saving; reduces cross-question stalls in sharded runs (concurrency 7/shard), smoothing batch wall clock by minutes",
+        "quality_risk": "Low \u2014 REPL state stays single-threaded per question (one Agent per question); just confirm no shared-globals races within one question's sequential calls.",
+        "effort": "M"
+      },
+      {
+        "name": "Speculative dispatch overlapping plan with wave 1",
+        "mechanism": "Dispatch a provisional search wave immediately after lookup_terminology while write_plan finalizes (subagent prompts currently embed the finished plan). Requires restructuring the mandated tool ordering.",
+        "expected_saving": "Up to ~100s (overlap of planning remainder with wave 1)",
+        "quality_risk": "High \u2014 plan content in subagent prompts is load-bearing (layered keywords, vintage-sweep instructions, candidate windows); a plan-less wave anchors on wrong tables and duplicates work. Last-resort lever; do not attempt before levers above are exhausted.",
+        "effort": "L"
+      },
+      {
+        "name": "Cheaper/faster reformat backstop model",
+        "mechanism": "run.py reformat_answer uses the same opus model (effort=low) in a fresh CLI spawn; swap to a small model \u2014 it is a pure formatting extraction.",
+        "expected_saving": "~10-20s but only when parsing fails (rare)",
+        "quality_risk": "Negligible \u2014 extraction-only task with explicit formatting rules; keep the raw-text fallback.",
+        "effort": "S"
+      }
+    ],
+    "invocation_interface": "HOW run.py CONSTRUCTS AND DRIVES Agent (everything a run_question.py subprocess wrapper must replicate):\n\nPATHS/IMPORTS: run.py lives at agent_design/agent/run.py. REPO_ROOT = dirname^3(run.py) = the directory CONTAINING agent_design (/root/src/databricks-grounded-reasoning-cup). sys.path.insert(0, REPO_ROOT) \u2014 needed for `from reward import score_answer` (reward.py lives at the repo PARENT, not in agent_design) \u2014 and sys.path.insert(0, agent_design dir) for `from agent.agent import Agent`. Dataset: REPO_ROOT/officeqa_pro.csv (columns: uid, question, answer, difficulty), overridable with --csv. Corpus expected at REPO_ROOT/treasury_bulletins_parsed/transformed/ (.txt) and REPO_ROOT/treasury_bulletin_pdfs/ (resolved by agent/tools.py relative to its own file, parents[2]).\n\nENV: run.py prepends ~/.nvm/versions/node/v24.15.0/bin to PATH at import time so the SDK subprocess finds node/claude. The `claude_code_sdk` import is satisfied by the shim (scripts/claude_code_sdk_shim.py installed into site-packages by bootstrap_env.py); the shim picks the CLI from CLAUDE_CODE_SDK_CLI_PATH env var > ~/.local/bin/claude > shutil.which(\"claude\"), and rewrites permission_mode=\"bypassPermissions\" into default mode + explicit allowed_tools (declared tools + ToolSearch/TodoWrite/Grep/Glob; Bash/Agent/Write/Edit effectively denied). Auth = the claude CLI's own credentials (keyless on federation); no ANTHROPIC_API_KEY needed (a stale one only breaks raw-SDK scripts, not this harness).\n\nCONSTRUCTION (per question, fresh Agent each attempt so REPL state is isolated): Agent(model=\"claude-opus-4-8\" [DEFAULT_MODEL], effort=\"max\" [DEFAULT_EFFORT, orchestrator-level], max_turns=80 [hardcoded in run_one, not a CLI flag], max_subagents=5 [--max-subagents], uid=row[\"uid\"], trace_path=(trace_dir/f\"{uid}_trace.jsonl\") if --trace-dir else None). deadline_ts and competition_mode are NOT passed (default None/False \u2014 competition pacing dormant). Constructor side effects: mkdirs trace parent and opens trace file in APPEND mode (\"a\" \u2014 re-runs append to the same per-UID file); instantiates DocumentStore/PDFRenderer/PythonREPL(doc-bound); builds the in-process MCP server. The CLI subprocess cwd is set to Path(agent.py).parents[2] = repo parent.\n\nDRIVING: run.py awaits agent._run_async(question) DIRECTLY (not the sync agent.run() wrapper) inside one asyncio loop, gated by asyncio.Semaphore(--concurrency, default 15). _run_async returns the raw final text: the last TextBlock seen, overridden by ResultMessage.result when non-empty. It RAISES RuntimeError if ResultMessage.is_error. There is NO per-question wall-clock timeout anywhere \u2014 only the per-subagent 180s/90s wait_for timeouts inside the agent; a wrapper that wants a question deadline must add its own (or pass deadline_ts + competition_mode=True to engage the built-in pacing).\n\nANSWER EXTRACTION: parsing_success = bool(re.search(r\"<FINAL_ANSWER>\\\\s*(.*?)\\\\s*</FINAL_ANSWER>\", text, DOTALL|IGNORECASE)). If tags are missing and the response is non-empty: reformat backstop \u2014 one-shot query() (same model, effort=\"low\", max_turns=1, allowed_tools=[], _REFORMAT_SYSTEM_PROMPT) with prompt \"QUESTION:\\\\n{q}\\\\n\\\\nAGENT RESPONSE:\\\\n{raw[-20000:]}\\\\n\\\\nEmit the <FINAL_ANSWER> tags now.\"; on success raw_response += \"\\\\n\\\\n[REFORMAT_PASS]\\\\n\" + reformat_text and reformatted=True; backstop exceptions are swallowed. predicted = extract_final_answer(raw_response): the regex group stripped, else the whole text stripped. Keep $ out of answers (scorer parses -$156.11 as +156.11).\n\nERROR/RETRY: max_retries=4 attempts around _run_async + backstop + scoring. On any exception: capture traceback, sleep min(60, retry_delay*2^attempt)+uniform(0,1) (retry_delay default 5.0 -> waits ~5/10/20s), and REBUILD a fresh Agent (resets REPL state + subagent semaphore; trace file reopened in append). After the 4th failure: raw_response=\"\", predicted=\"\", score=0.0, status=\"error\", error=traceback.\n\nSCORING + OUTPUT: score = reward.score_answer(ground_truth, predicted, tolerance=0.0). One JSONL line appended under an asyncio file lock, flushed immediately: {uid, difficulty, question, ground_truth, raw_response, predicted, score, model, effort, tolerance, status(\"ok\"|\"error\"), error, parsing_success, reformatted}. Progress print \"[i/total] UID mark gt=... pred=...\". --resume skips uids already present in the output file (load_done_uids).\n\nTRACE SEMANTICS (trace_path): per-UID JSONL, append mode. Entry types: orchestrator assistant turns {uid, turn, ts, model, content:[{text|tool_use(id,name,input)|tool_result|thinking}]}; subagent turns add {subagent:\"search\"|\"web\", subagent_id:\"search_NNN\"|\"web_NNN\"}; {type:\"subagent_result\", num_turns, total_cost_usd, usage, duration_ms, is_error}; final {type:\"result\", num_turns, total_cost_usd, usage, duration_ms, is_error}. Subagent CLI stderr goes to sidecar files {trace_stem}_{subagent_id}_stderr.log in the same directory. A shared trace dir across shard processes is safe (per-UID filenames; PDF cache writes are atomic).\n\nCONCURRENCY/RESOURCES: one question = 1 orchestrator CLI subprocess + up to 5 concurrent subagent CLI subprocesses (~2.75 claude procs x ~1GB avg); the production path is scripts/run_sharded.py spawning N run.py processes (subprocess.Popen, cwd=agent_design, stdout->log) with --csv --output shard.jsonl --trace-dir shared --uids ... --concurrency total//shards --resume, then merging shard JSONLs deduped by uid. A faithful single-question wrapper: replicate PATH/sys.path setup, build Agent with the exact constructor args above, asyncio.run(agent._run_async(question)) with the 4-attempt retry loop, apply the tag-extraction + reformat backstop, and emit the same JSONL record."
+  },
+  "taReview": {
+    "verified_behaviors": [
+      "Stage machine (agent/agent.py:673-688): deadline_stage() returns ample/warning(<300s)/critical(<120s)/expired(<=0s); returns 'ample' unconditionally when competition_mode=False OR deadline_ts is None, so gates no-op in normal evals.",
+      "Warning injection (agent/agent.py:714-782): the orchestrator prompt_stream polls every 2.0s (asyncio.wait_for on result_received); injects exactly one <system_warning><deadline>...s left</deadline> user message per stage transition ('warning', then 'critical'; 'expired' reuses the critical body via the warned-stages set); coexists with the pre-existing turn-budget warnings in the same loop; the generator exits within 2s of the ResultMessage.",
+      "Only two tools are gated (agent/agent.py:1027-1037 fetch_url, 1176-1184 run_parallel_subagents): when stage is critical/expired they return a <TIME_LIMIT>...</TIME_LIMIT> text tool-result instead of executing. The gate is evaluated ONCE at tool entry; at 'warning' stage both tools still execute normally (warning-stage restraint is prompt-only).",
+      "_clamp_timeout (agent/agent.py:1218-1226): returns max(15.0, min(base, remaining - 20)); evaluated per task AFTER semaphore acquisition (inside _run_search/_run_web at 1228-1240), so queued tasks get a fresh clamp; keyed solely on deadline_ts via remaining_seconds() \u2014 competition_mode is NOT checked here.",
+      "Subagent timeout path: asyncio.wait_for cancellation is captured by asyncio.gather(return_exceptions=True) (agent/agent.py:1246); the orchestrator receives 'Error: ' inside the SEARCH_RESULT/WEB_RESULT block and continues \u2014 it can still answer. _run_subagent's finally block (agent/agent.py:571-594) closes the query generator under cancellation (shield + catch + re-raise CancelledError) so the CLI subprocess gets SIGTERM and the semaphore slot is released. Graceful, but str(TimeoutError()) is '' on Python 3.13 so the error text is blank, and the subagent's accumulated final_text is discarded.",
+      "Subagents have zero deadline awareness: _run_subagent (agent/agent.py:467-596) takes no deadline params; its _stream() yields only the initial prompt then waits; the web subagent's fetch_url (_create_web_mcp_server, agent/agent.py:429-460) and all search-subagent doc tools (_build_doc_tools) have no deadline gates; grep confirms skills/search_protocol.md and skills/web_protocol.md contain no time-limit text \u2014 only skills/system_prompt.md (orchestrator) does. Their only bound is the clamped outer wait_for.",
+      "reference_agent.py solve() (91-153): spawns `sys.executable run_question.py <uid> <trace_dir>` with start_new_session=True; always sets OFFICEQA_COMPETITION_MODE=1 (line 102), sets OFFICEQA_DEADLINE_TS=repr(float) only when deadline_ts is not None (104), and per-uid CLAUDE_CONFIG_DIR (118-123); prompt goes in via stdin (communicate); answer parsed as json.loads(stdout)['raw']; on CancelledError: killpg SIGTERM -> 5s wait -> SIGKILL -> 2s wait -> re-raise (135-151); reasoning = raw[:200000] or raw space-padded to exactly 100 chars (152, passes the len<100 check); source_docs=[] (153).",
+      "reference_agent.py round lifecycle (156-275): _process_round uses Semaphore(15) (rounds have 15 questions per real_questions.json, last round 13, so effectively fully parallel); _handle_one checks is_round_active before solve and again before submit; round_started cancels the previous round then sleeps until opens_at (ROUND_OPEN_DELAY_SECONDS=3, protocol.py:45); round_state CLOSED/RESULTS/SKIPPED triggers _cancel_and_wait (cancel + wait_for(shield(task), 10s)); WS reconnect resumes the active round via get_current_round and re-solves all of its questions from scratch.",
+      "Kit validation (cup_kit/practice_server.py:299-375, protocol.py:38-45): empty answer_text (after strip) -> ANSWER_EMPTY; answer_text > 8192 -> ANSWER_TOO_LONG; agent reasoning < 100 chars -> REASONING_TOO_SHORT; empty source_docs list IS accepted ('source_docs is optional \u2014 empty list is accepted', practice_server.py:330-331); submitting after ends_at -> ROUND_NOT_ACTIVE. TERMINAL_SUBMIT_REASONS = everything except RATE_LIMITED and ROUND_NOT_ACTIVE (agent_runtime.py:61-69). Resubmission IS supported: 3 tokens/round, supersedes prior answer, identical-normalized resubmit is a free no_op (practice_server.py:489-499, 603).",
+      "competition_mode default-off is safe (hypothesis 10 confirmed): agent/run.py:168 constructs Agent(...) without deadline_ts or competition_mode, so deadline_ts=None/competition_mode=False; deadline_stage() is always 'ample' (no injected messages \u2014 the stage check at 752-753 never matches), both <TIME_LIMIT> gates never fire, and _clamp_timeout returns base because remaining_seconds() is None. The only new work in normal runs is a no-op stage computation every 2s. Behaviorally identical to pre-change."
+    ],
+    "bugs": [
+      {
+        "title": "System prompt overclaims tool gating: read_pdf_pages, crop_pdf_region, WebSearch, WebFetch are NOT gated under critical (hypothesis 1 confirmed)",
+        "evidence": "agent/skills/system_prompt.md:18-23 claims all six tools 'are gated off and will refuse'; in code only fetch_url (agent/agent.py:1027-1037) and run_parallel_subagents (agent/agent.py:1173-1184) have <TIME_LIMIT> gates. read_pdf_pages (agent/agent.py:294-300) and crop_pdf_region (agent/agent.py:339-353) live in _build_doc_tools which has no access to the Agent/deadline at all; WebSearch/WebFetch are built-in CLI tools and ClaudeCodeOptions (agent/agent.py:784-793) configures no hooks/can_use_tool to intercept them. A model that calls one at critical and gets a normal result has direct evidence contradicting the deadline warning.",
+        "severity": "high"
+      },
+      {
+        "title": "No mid-flight deadline enforcement in run_parallel_subagents: the critical gate is checked once at tool entry, so a wave dispatched at 'ample'/'warning' legally runs deep into or past the critical window (hypothesis 9 confirmed)",
+        "evidence": "agent/agent.py:1176-1184 (gate at entry only), 1228-1246 (per-task wait_for inside gather, no re-check, no abort of queued tasks when the stage flips). A dispatch at 590s elapsed (310s remaining = 'ample') gets clamp min(180, 290)=180s and returns at ~770s elapsed; with >5 tasks, queued waves re-clamp to remaining-20 at semaphore acquisition and run until remaining ~20s. Meanwhile the warning injected at 600s sits unread until the tool call returns (turn boundary).",
+        "severity": "high"
+      },
+      {
+        "title": "_clamp_timeout 15s floor can exceed the time actually remaining \u2014 queued subagents can start at or after the deadline (hypothesis 4 partially refuted: graceful but not safe)",
+        "evidence": "agent/agent.py:1218-1226: max(15.0, min(base, remaining-20)) returns 15 even when remaining < 15 or negative. The comment 'the critical-stage gate above already blocks dispatch when almost no time is left' is false for tasks queued behind the Semaphore(max_subagents): the gate ran minutes earlier at tool entry. A task acquiring the semaphore at remaining=5s spawns a 15s opus subagent ending 10s past the deadline \u2014 guaranteed TimeoutError, pure waste, and it delays the gather (and thus the orchestrator's final turn) past the deadline.",
+        "severity": "high"
+      },
+      {
+        "title": "reference_agent _process_round: unexpected solve() exception kills the round task and orphans all other in-flight questions",
+        "evidence": "reference_agent.py:134 (raw = _json.loads(stdout)['raw'] can raise json.JSONDecodeError or KeyError if run_question.py crashes or emits stray stdout), 185-188 (_handle_one catches only CancelledError/CupAPIError/httpx.HTTPError), 190 (gather without return_exceptions). The first such exception propagates out of gather; per asyncio semantics the sibling tasks are NOT cancelled but become orphans \u2014 _cancel_and_wait (202-211) cancels current_task which is already done, so a round_state CLOSED event can no longer killpg the orphans' subprocess trees, and they burn compute into the next round.",
+        "severity": "high"
+      },
+      {
+        "title": "Subagent timeout discards all partial findings and surfaces an empty error string",
+        "evidence": "agent/agent.py:1230-1240 (wait_for wraps the whole coroutine; the subagent's incrementally accumulated final_text at agent/agent.py:518-570 is lost on cancellation) and 1252-1262 (f'Error: {r}' where r is TimeoutError; str(TimeoutError()) == '' on Python 3.13 \u2014 verified interpreter is 3.13.12). The orchestrator sees 'Error: ' with no hint it was a deadline clamp, inviting a retry dispatch that burns more of the remaining window.",
+        "severity": "medium"
+      },
+      {
+        "title": "Half-activation coupling: _clamp_timeout keys on deadline_ts alone, not competition_mode",
+        "evidence": "agent/agent.py:1220-1221 uses remaining_seconds() (which checks only deadline_ts, agent/agent.py:667-671), while injections/gates check competition_mode via deadline_stage() (679). Constructing Agent(deadline_ts=X, competition_mode=False) silently clamps subagent timeouts with no warnings or gates; Agent(competition_mode=True, deadline_ts=None) is fully inert. Since run_question.py (the only place that wires env to constructor args) is absent from the repo, this footgun is unguarded.",
+        "severity": "medium"
+      },
+      {
+        "title": "Injection race in prompt_stream: a deadline warning can be yielded after the ResultMessage (hypothesis 3: latency confirmed at <=2s detection, but delivery is turn-boundary-bound and the final-result race exists)",
+        "evidence": "agent/agent.py:715-782: between the result_received.is_set() check (721) and the deadline yield (772-782), a ResultMessage can arrive; in streaming-input mode the extra user message can open a new turn whose output overwrites final_text (798-811). Window is sub-millisecond per 2s cycle so probability is low; the identical race pre-exists for turn-budget warnings (724-750).",
+        "severity": "low"
+      },
+      {
+        "title": "reference_agent.py crashes at import on this machine (hard /net path) and _AGENT_DIR is dead code",
+        "evidence": "reference_agent.py:61-69: open('/net/projects2/SigmaLab/OfficeQA/officeqa-agent/.env') raises FileNotFoundError at module import (verified /net/projects2 does not exist here); reference_agent.py:54: _AGENT_DIR assigned, never used.",
+        "severity": "medium"
+      },
+      {
+        "title": "_cancel_and_wait swallows outer cancellation and drops the task handle on timeout",
+        "evidence": "reference_agent.py:208: 'except (asyncio.CancelledError, asyncio.TimeoutError, Exception)' \u2014 if the run loop itself is being cancelled (Ctrl+C shutdown), the CancelledError raised at this await is swallowed and the while-True loop continues; on the 10s wait_for timeout the still-cancelling task's reference is dropped (211), so a later non-CancelledError completion logs 'Task exception was never retrieved'.",
+        "severity": "low"
+      },
+      {
+        "title": "Web-subagent fetch_url advertises a 'referer' argument its schema does not declare",
+        "evidence": "agent/agent.py:437-451: tool description says \"pass the series/page URL as 'referer'\" but the input schema's properties contain only url and timeout (the orchestrator-side fetch_url at 1017-1025 does declare it). Pre-existing, not competition-specific.",
+        "severity": "low"
+      }
+    ],
+    "gaps": [
+      {
+        "title": "WebSearch/WebFetch cannot be gated under the current architecture, and no hook is configured",
+        "why_it_matters": "They are built-in CLI tools, not MCP wrappers, so the deadline gate pattern used for fetch_url cannot reach them; ClaudeCodeOptions in agent/agent.py:784-793 and 506-516 sets no PreToolUse hook / can_use_tool. Either add a hook-based gate or fix the prompt claim \u2014 today the agent's most time-expensive retrieval channel (web) stays open at critical, for the orchestrator AND web subagents."
+      },
+      {
+        "title": "Subagents are deadline-blind once dispatched (hypothesis 2 confirmed)",
+        "why_it_matters": "No deadline warnings are injected into subagent streams (_run_subagent's _stream yields only the initial prompt, agent/agent.py:489-495), no deadline text exists in search_protocol.md/web_protocol.md, and the search prompt actively instructs 'Search ALL of the following bulletins... Do not stop after finding the first match' (agent/agent.py:1058-1068). A subagent will burn its entire clamped budget being thorough, then lose everything to the timeout. Passing remaining-time into the subagent prompt plus an 'emit partial findings early' instruction would convert timeouts into usable partial evidence."
+      },
+      {
+        "title": "No provisional/early-submit strategy despite kit support \u2014 overruns score zero (hypothesis 5 confirmed and quantified)",
+        "why_it_matters": "solve() submits exactly once at the end; the kit supports superseding resubmits (3 tokens/round, identical-answer resubmit is a free no_op \u2014 practice_server.py:489-499). Measured per-question latency from the three full 133-question runs (output/campaign4/latency_per_uid.json): 14, 16, and 26 of 133 questions (10.5-19.5%) exceeded 897s \u2014 i.e. ~1.6-2.9 questions per 15-question round would historically blow the 900s window outright; 31-39% were still running at the 600s warning point. Each overrun is a guaranteed zero (round_not_active is terminal in practice once the round ends, and the CLOSED event killpgs the in-flight solve before it can even submit). A 'submit best-estimate at warning, resubmit final if different' policy bounds the loss at 3 token burns per round."
+      },
+      {
+        "title": "run_question.py is gitignored and absent \u2014 its required contract (hypothesis 7) is unverifiable and the env->constructor wiring is the single point where pacing can silently fail",
+        "why_it_matters": "From reference_agent.py:88,124-134 it must: (1) be invoked as `python run_question.py <uid> <trace_dir>`; (2) read the full question prompt from stdin to EOF; (3) write EXACTLY one JSON object {\"raw\": <final agent text>} to stdout and nothing else (any stray print breaks json.loads and triggers the orphaning bug above); (4) parse OFFICEQA_COMPETITION_MODE ('1') -> Agent(competition_mode=True) and OFFICEQA_DEADLINE_TS (repr(float), parse with float()) -> Agent(deadline_ts=...); (5) leave CLAUDE_CONFIG_DIR untouched so CLI children inherit the per-uid config dir; (6) emit a fallback {\"raw\": ...} on agent exception and exit promptly; (7) tolerate SIGTERM via killpg. If it forgets competition_mode=True the whole time-aware feature is dead with deadline-clamps half-active (bug B6); nothing in the repo can verify it does this."
+      },
+      {
+        "title": "Hardcoded /net/projects2/SigmaLab paths, .env loading, and nvm PATH must change to run here (hypothesis 8)",
+        "why_it_matters": "On this machine: _AGENT_ROOT must become /root/src/databricks-grounded-reasoning-cup/agent_design (so `from agent.agent import Agent` resolves; corpus resolution via Path(__file__).parents[2] in agent/tools.py:25-30 then correctly lands on /root/src/databricks-grounded-reasoning-cup, the repo parent); the .env loading block (reference_agent.py:61-69) must be removed or guarded with os.path.exists \u2014 the federation setup is keyless and a stale ANTHROPIC_API_KEY env var actively breaks raw-SDK auth; _TRACE_DIR must point at a local writable dir; the nvm PATH prepend (72-74) is useless here (claude is at /root/.local/bin/claude) but harmless."
+      },
+      {
+        "title": "Subprocess stderr discarded (DEVNULL) in solve()",
+        "why_it_matters": "reference_agent.py:128 sends run_question.py's stderr to DEVNULL. On competition day a CLI auth failure, missing corpus, or import error produces empty stdout -> JSONDecodeError -> round-task death (bug B5) with zero diagnostic trail. Redirect to a per-uid log file under the trace dir."
+      },
+      {
+        "title": "WS reconnect mid-round re-solves every question from scratch and can burn resubmit tokens",
+        "why_it_matters": "reference_agent.py:221-234: on reconnect, get_current_round repopulates round_questions with ALL questions, including already-answered ones; re-submission supersedes the earlier answer and, if the re-run produces a different answer (run-to-run agreement is only ~84%), consumes one of the round's 3 resubmit tokens \u2014 and a worse answer can replace a better one. No bookkeeping of already-submitted question_ids exists."
+      },
+      {
+        "title": "No deadline-driven salvage inside run_question.py / the orchestrator",
+        "why_it_matters": "If the orchestrator overruns despite pacing, the CLOSED-event cancellation killpgs the process tree and all work is lost. A hard timer inside run_question.py (e.g. at deadline-15s, print {\"raw\": best_text_so_far} and exit) would guarantee SOMETHING reaches submit before ends_at; nothing like this exists, and Agent exposes no way to read partial final_text from outside."
+      },
+      {
+        "title": "answer_text is the full raw final message with an 8192-char server cap",
+        "why_it_matters": "solve() submits raw verbatim (reference_agent.py:153); MAX_ANSWER_TEXT_CHARS=8192 (protocol.py:40) and ANSWER_TOO_LONG is terminal. Historical raw_response lengths are safe (p50 ~2.1k, max ~3.5k across two 133-question runs), but a deadline-pressured final message that dumps evidence tables could exceed the cap; clipping to the FINAL_ANSWER region or 8k is cheap insurance."
+      },
+      {
+        "title": "source_docs=[] always \u2014 SOURCE_DOCS_REQUIRED exists in the protocol but is never sent for",
+        "why_it_matters": "The practice server accepts empty source_docs (hypothesis 6 confirmed, practice_server.py:330-331), but the SubmitRejectionReason enum reserves SOURCE_DOCS_REQUIRED (protocol.py:83) and it is in TERMINAL_SUBMIT_REASONS \u2014 if the live cup activates it for any round type, every submission is terminally rejected. Populating source_docs from the agent's cited bulletins is low-cost."
+      }
+    ],
+    "tuning_observations": [
+      "Fit to a 900s round: agent starts ~T+3 (ROUND_OPEN_DELAY_SECONDS=3), so warning fires ~600s elapsed and critical ~780s elapsed. Against measured no-pacing latencies (output/campaign4/latency_per_uid.json, three full 133-question runs): p50 444-527s, p75 665-795s, p90 900-1154s. So the warning will fire while 31-39% of questions are still mid-flight and critical while 14-26% are \u2014 these thresholds are the common path, not an edge case, and the measured distribution was at 56-way sharded concurrency; 15 orchestrators x up to 5 subagents (~90 CLI processes) on one competition host could be slower still.",
+      "The 300s warning lead time is nominally adequate but effectively shrinks to ~100-130s: warnings reach the model only at turn boundaries, and a search wave dispatched at 590s elapsed (310s remaining = 'ample', passes the critical-only gate) runs its full clamped 180s, so the 600s warning is first read at ~770s \u2014 10s before critical. Nothing in code prevents this (hypothesis 9 confirmed); fixing it needs either a dispatch gate at 'warning' stage or budget clamping to (remaining - CRITICAL - margin) so retrieval ends before the finalization window opens.",
+      "The 120s critical reserve is tight for the finalization itself: a single opus-4-8 effort=max consolidation turn over a large evidence context can approach or exceed 120s, and the critical message again waits for a turn boundary. 180s would be safer for this model/effort combination, or pair 120s with a forced-finalize mechanism.",
+      "The 20s _DEADLINE_SUBAGENT_MARGIN only protects the subagent's own runtime against the deadline; it is internally inconsistent with the 120s critical design \u2014 the clamp lets a warning-stage dispatch run until remaining=20s, i.e. retrieval is allowed to consume the entire window the critical stage was supposed to reserve. A consistent clamp is budget = remaining - _DEADLINE_CRITICAL_SECONDS - margin.",
+      "The 15s floor is below the minimum useful runtime of an opus CLI subagent (process startup plus one model turn alone exceeds it): every floored dispatch is a guaranteed TimeoutError, and because the floor wins even when remaining < 15s, a queued task can start at or past the deadline. The floor should be a refusal (return a <TIME_LIMIT>-style error) rather than a minimum budget.",
+      "2s poll loop CPU cost: each cycle is one Event.wait timeout plus a couple of float comparisons per question process; 15 concurrent questions = ~7.5 wakeups/second machine-wide. Negligible \u2014 not a concern. The 2s granularity is also fine: stage-detection latency is bounded at 2s and is dwarfed by the turn-boundary delivery delay (up to 180s), which is the real lever.",
+      "Semaphore(15) in _process_round exactly matches the 15-question rounds (round 9 has 13), so it is effectively unlimited parallelism \u2014 it provides no pacing and exists only as a guard against an unexpectedly large round; if the live cup ever ships >15 questions, queued questions inherit the same deadline_ts and the time-aware agent would correctly pace a shortened window, which is the one place the deadline design composes well with the runner."
+    ]
+  },
+  "quality": {
+    "rule_revivals": [
+      {
+        "rule": "R-PCTSCALE + AVG-OUTSTANDING averaging companion (bundle only \u2014 never standalone)",
+        "target_uids": "UID0113 (GT -17.69; current wrong answer -0.18, deterministic-wrong on 4.8)",
+        "staged_edit_summary": "Two edits, shipped as one verified bundle. (1) New dictionary entry `operation.output_scale_percent_wording` in agent/finance_terminology_dictionary.yaml \u2014 base text is output/campaign3/staged_edit_R-PCTSCALE.yaml (marked SUPERSEDED, must NOT be applied as-is): percent/pp wording attached to the requested OUTPUT is always an output-scale instruction (\u00d7100) even when the precedence rule relative_difference_overrides_plain_percentage_points_when_both_present also consumes it for formula choice; Check 0's input-series no-\u00d7100 clause never applies to the question's own output request; 'robust across methods' is never evidence for the decimal scale. Before staging, apply the break-finder's UID0085 A1 rewrite to the decimal-request-defeats-\u00d7100 clause (UID0085's GT 0.068 is the pp-scale value despite an 'as a decimal' phrase \u2014 the drafted decimal-wins clause likely breaks it; the rewrite inverts part of the drafted text and has never been through a skeptic pass). (2) NEW companion entry AVG-OUTSTANDING (does not exist anywhere \u2014 must be drafted from scratch): 'average amount outstanding' for a year constructed from printed end-of-period balances = (beginning-of-year + end-of-year)/2, never the 12-month mean of month-end balances; guards: applies only to a time series of end-of-period balances across the requested year, never to maturity-distribution snapshots (protects UID0121). Standalone, R-PCTSCALE provably fixes nothing: forced onto percent scale, 4.8's committed 12-month-mean averaging yields -18.24, not GT -17.69.",
+        "gating": "STAGE2B \u00a74 four-step path: (1) draft + adversarially verify the AVG-OUTSTANDING companion; (2) apply the UID0085 A1 rewrite to R-PCTSCALE; (3) run BOTH skeptics (independent break-finder + fix-verifier) on the two-edit bundle; (4) ship only as the bundle, gated on UID0113 \u00d73 repeat runs (scripts/run_repeats.py) with \u22652/3 printing -17.69. Corrected control set is mandatory: UID0237 \u00d73 and UID0219 (the improvement-protection claim 'entry does not surface for them' was verified FALSE \u2014 protection is gate-based only), plus UID0207/UID0245/UID0122 (verification-key mandated), UID0085, and UID0220/UID0004/UID0134/UID0184 replacing the zero-signal drafted controls UID0086/UID0101/UID0148. Exposure is wide: the entry surfaces for 37/133 questions (28 currently correct). Target is deterministic-wrong, so \u00d73 gates suffice (cheap, ~$2.3/question-run). Note Stage II-B already designated the -17.69 fix check as the R-FLOW-BASIS interference detector.",
+        "expected_gain": "+0.6 questions/run if revived as the bundle (verifier-discounted). Standalone contribution ~0 \u2014 the LEDGER explicitly forbids counting +0.6 for the scale rule alone.",
+        "where_documented": "output/campaign3/STAGE2B_INTEGRATION_PLAN.md \u00a74 (kill rationale + revival path) and \u00a78; output/campaign3/staged_edit_R-PCTSCALE.yaml (superseded draft); output/campaign3/p0_regression_diagnosis_full.json UID0113 diagnosis + disposition + new_rule_risks item 3"
+      },
+      {
+        "rule": "R-ASREPORTED \u2014 promote Printed-figure grounding tie-breaker #3 ('As reported' narrative figures) to an enforced dictionary entry",
+        "target_uids": "UID0204 (GT 0.17; wrong answer 0.18; 38% historic flipper \u2014 3/7 wrong on 4.7-era runs with identical reasoning, likely_deterministic_on_48=false)",
+        "staged_edit_summary": "New entry in agent/finance_terminology_dictionary.yaml (so it surfaces via lookup_terminology and MUST be cited in the plan and Phase 4.6 \u2014 the existing soft prompt rule in agent/skills/system_prompt.md Printed-figure grounding #3, added in campaign-1 commit 1a72d5b with UID0204 as named target, was never cited by either model). Three components from the p0 disposition: (1) BROADENED trigger \u2014 fires when the question BOTH names the unit of expression of the inputs ('trillion dollar ...', 'billion dollar ...') AND attributes them to named publications/editions ('reported in the <month year> ... publications'), not only the literal 'as reported in' phrasing; (2) rule text \u2014 every input must be the figure printed IN THAT UNIT FORM in the pinned publication (typically narrative text); expressing a coarser printed figure at the requested precision is zero-padding (1.3 \u2192 1.30), correct and mandatory; substituting a higher-precision re-derivation from a different-unit table (e.g. FFO-1 in millions \u2192 1.29) is forbidden \u2014 'rounded to the nearest <p>' is output formatting, never a license to swap representations; all inputs pinned by parallel phrasing come from the same representation type; (3) anti-corroboration clause \u2014 cross-checks computed from NON-pinned editions (e.g. the Dec-2010 bulletin's '$177 billion lower than the MSR' statement) can never overturn the pinned printed-form reading at arbitration.",
+        "gating": "Deferred as LOWEST priority ('drop to accept-noise first if integration budget forces a cut'). Revival: full adversarial verification (break-finder + fix-verifier) before landing \u2014 this draft has had none. Because the target is a 38% flipper, gate on \u00d75 repeat runs of UID0204 (per NEXT_CAMPAIGN.md \u00a73 priority 1), expecting a clear majority at 0.17 with trace-confirmed entry citation; a \u00d73 gate cannot distinguish the fix from the historic 4/7 base rate. No-trigger controls per the disposition: UID0219, UID0124 (post-Stage-II-B answer [7.1, 82]). Validation is the most expensive of the four revivals per point of expected gain.",
+        "expected_gain": "+0.2/run (verifier-corrected; the original +0.4 was discounted for the 38% historic 4.7-era failure rate). Main value is flip-elimination \u2014 converts a coin-flip into deterministic, raising the floor and agreement rate more than the headline.",
+        "where_documented": "output/campaign3/p0_regression_diagnosis_full.json \u2014 UID0204 diagnosis, dispositions entry 'R-ASREPORTED', new_rules_drafted; NEXT_CAMPAIGN.md \u00a73 priority-1 table (\u00d75-run gate)"
+      },
+      {
+        "rule": "R-SCOPE as an amendment to the campaign-2 R1 no-full-match gate, AFTER re-validating the gate itself on 4.8",
+        "target_uids": "UID0182 (GT 0.005; wrong 0.047), UID0214 (GT 56117.5; wrong 49800.5 = pre-gate answer), UID0051 \u2014 UID0214/UID0051 are deterministic-wrong on 4.8 (the gate's 4.7 wins did not transfer); UID0182 is likely-deterministic but n=1 and confounded; UID0214 also appeared on the 2-run disagreement list (unstable)",
+        "staged_edit_summary": "Step 0 (mandated by the verification key): re-validate the R1 no-full-match gate on 4.8 first \u2014 it has ZERO demonstrated positive effect on 4.8 (commit 496f753 landed between the 4.7 and 4.8 P0 runs, confounding the UID0182 'regression'; its own targets UID0214/UID0051 are wrong on 4.8 with pre-gate answers). Then amend the gate text itself in agent/skills/system_prompt.md (Row/section selection rule 0) \u2014 NOT a standalone rule (the verification key overturned the standalone disposition): extend it to CROSS-TABLE candidates with reporter-universe arbitration: when competing candidate tables print the same metric breakdown for DIFFERENT reporter universes (section headings name the reporter class, e.g. 'Reported by Banks in the United States' vs 'Reported by Nonbanking Business Enterprises') and the question scopes the quantity to the U.S. as a whole, the candidate covering the broadest reporter universe consistent with the question wins; a table whose heading restricts coverage to a reporter subset the question never names can NEVER win against a broader-universe candidate (an order-of-magnitude smaller printed total is itself scope evidence). Two explicit prohibitions: (a) table layout / structural convenience \u2014 side-by-side period columns vs multi-edition assembly \u2014 is NEVER an arbitration criterion ('reported values from 2009-2011 inclusive' is a period-range specifier, not a table-structure requirement); (b) 'all foreigners' vs 'foreign countries' (the international-organizations distinction) is a recognized loose-phrasing equivalence and never voids a label/scope match.",
+        "gating": "Validate as a gate-amendment BUNDLE with UID0182 AND UID0214 both as fix checks (verification-key requirement), \u00d73 each \u22652/3 (targets are deterministic-wrong, so \u00d73 suffices; re-run UID0214 \u00d72 more on any single miss since it is also on the disagreement list); UID0051 as third fix check \u00d73. Full adversarial verification (break-finder + fix-verifier) before landing \u2014 the R-SCOPE draft text has had none and edits a load-bearing prompt rule (highest edit-site risk class per the verifier's -1.0 to -2.0 band). Controls: UID0180 (verbatim-label win) and UID0121 (label-parsimony win; known 4.8 flipper \u2014 a single-run miss requires \u22652 repeats before it counts), plus all current gate citers found by trace grep.",
+        "expected_gain": "+0.6/run for UID0182 (verifier-discounted from +0.7); upside to ~+2 if the re-validated/amended gate also recovers UID0214 and UID0051 (both were gate wins on 4.7). Largest single-bundle headroom of the four revivals.",
+        "where_documented": "output/campaign3/p0_regression_diagnosis_full.json \u2014 UID0182 diagnosis, dispositions_overturned entry, new_rule_risks item 5 ('R-SCOPE should be validated as a gate-amendment bundle with UID0214 and UID0182 both as fix checks'); output/campaign3/LEDGER.md P0-confound section (UID0214/UID0051 wrong on 4.8); output/campaign3/STAGE2B_INTEGRATION_PLAN.md \u00a72 (overturned-disposition row) + \u00a76 item 6"
+      },
+      {
+        "rule": "P2-PLANCHECK-R1 (Stage III) \u2014 dictionary-term carry-through + table-family term-of-art gate",
+        "target_uids": "UID0084 (GT 1.667857; 4/9 correct historically \u2248 44% flipper \u2014 flip-protection target, already correct on the 4.8 n=1 baseline)",
+        "staged_edit_summary": "Three edits, fully drafted with amendments incorporated in RULES_INTEGRATION_PLAN.md Rule 4 (apply by anchor text \u2014 line numbers predate Stage II-B and have shifted). EDIT D1 \u2014 agent/skills/system_prompt.md Phase 1 Step 1b, insert after the line 'When in doubt, keep the phrase.': the 'Dictionary-term carry-through check (run immediately after write_plan)' block \u2014 re-scan question vs lookup results; in-order content-word matching with interleaved adjectives; lookup_terminology re-call with verbatim + de-adjectivized forms when a candidate term-of-art phrase has no matching entry; table-family term-of-art modifiers ('computed', 'gross', 'net', 'statutory') must appear in data_needed AND a keyword layer; other matched entries trigger only on MULTI-WORD terms (single common words like 'outlays' NEVER trigger a rewrite); the check only ADDS words, never removes or changes candidate-bulletin strategy; re-call write_plan if a word is missing. EDIT D2 \u2014 Phase 4.6 append: 'Table-family term-of-art gate (overrides word-count arbitration)' \u2014 a candidate can win arbitration ONLY if its source table's printed title or parent section heading contains the term's distinguishing modifier (e.g. 'Computed'); generic words never de-select; restricted to entries whose meaning LITERALLY contains 'term of art'; inert when the question lacks the term. EDIT D3 \u2014 agent/finance_terminology_dictionary.yaml entry government_finance.computed_interest_charge: add aliases 'interest charged', 'nominal interest charged', 'interest charged on the public debt' (closes the trigger hole: entry then surfaces 9/9 historic UID0084 term extractions vs 2/9); replace the rules: and validation_checks: blocks with the plan's NEW text (interleaved-adjective applicability, verbatim 'computed' carry-through, Computed-Interest-Charge table commitment, title/heading 'Computed' re-arbitration check).",
+        "gating": "Gate G0 FIRST \u2014 offline, $0, before any edit: re-run output/campaign3/p2_plancheck_audit.py in lookup-simulation mode against the amended aliases + multi-word tier-2; require (a) entry surfaces for 9/9 historic UID0084 term extractions, (b) 0 forced plan rewrites on the 96 campaign-2-correct questions, (c) full dictionary still parses. Then: smoke UID0001+UID0003 \u00d71 (2/2, parsing 100%); fix check UID0084 \u00d73 expecting 1.667857 in 3/3 (the gate is designed to be deterministic once the entry surfaces \u2014 note the stricter 3/3, not 2/3); controls UID0149, UID0122, UID0205, UID0130, UID0121, UID0032, UID0201 \u00d71 with 0 breaks (UID0149/UID0032/UID0201 are the carry-through false-positive controls). ~12 question-runs \u2248 $37. Deferred because the amended composite was never end-to-end skeptic-verified (the amendment closed a verified trigger hole but the composite is new) and it is pure flip protection \u2014 consider a light skeptic pass on the composite before applying, per the every-rule-adversarially-verified contract.",
+        "expected_gain": "+0 vs the n=1 4.8 headline (UID0084 already correct that run); real value \u2248 +0.5/run in expectation by converting a 44% flipper to deterministic \u2014 shows up in the deterministic floor and agreement rate, which is what the competition agreement protocol monetizes. Lowest expected headline gain of the four; cheapest to validate after the SCOPE bundle.",
+        "where_documented": "output/campaign3/RULES_INTEGRATION_PLAN.md Rule 4 (lines 441-606: full D1/D2/D3 text) + Stage III validation table (lines 669-679); output/campaign3/p2_plancheck_audit.py; CAMPAIGN3_REPORT.md meta-finding table (multi-word variant refuted; single-word variant designed and deferred)"
+      }
+    ],
+    "coinflip_candidates": [
+      {
+        "mechanism": "UID0093-class table-selection variance (FLIPPER, probabilistic): the landed R-WINDOW-4C settlement rule works (3/3 in Stage II-B subset validation), but WHICH table gets selected UPSTREAM of the settlement logic flips between runs \u2014 the TIC banks-reported country-liabilities family (CM-I-3 'Total Liabilities by Country') vs a literal 'Treasury liabilities' reading. Evidence it is probabilistic, not deterministic-wrong: UID0093 passed 3/3 in subset validation yet appears on the CAMPAIGN3_REPORT 2-run disagreement list (run 1 vs run 2 of identical code disagreed).",
+        "target_uids": "UID0093 (and any unseen-set question phrased 'liabilities owed by the U.S. [Treasury/Government] to <country>')",
+        "candidate_fix": "A table-family disambiguation dictionary entry (agent/finance_terminology_dictionary.yaml) for the phrase pattern 'liabilities owed by the U.S. [Treasury/Government] to <country>': this phrasing denotes the TIC by-country liabilities table family (CM-I-3-class, banks-reported 'Total Liabilities by Country'), never a literal Treasury-securities-only or 'Treasury liabilities' table; commit the search dispatch and arbitration to that family. NOT yet drafted \u2014 only the one-line candidate in NEXT_CAMPAIGN.md \u00a73 priority 2 exists; the entry text, trigger gates, and inapplicability guards must be written and adversarially verified from scratch.",
+        "gating": "Full rule pipeline (draft \u2192 independent break-finder + fix-verifier \u2192 staged edit), then \u2014 because the target is a FLIPPER \u2014 \u00d75 repeat runs of UID0093 via scripts/run_repeats.py requiring \u22654/5 at 90.83 with trace-confirmed entry citation (\u00d73 cannot separate a fix from the existing pass rate). Controls: the complete rule-4c surface (UID0036, UID0133, UID0019, UID0044, UID0058) \u00d71 plus no-trigger controls on other country/liability questions. Flipper status roughly doubles validation cost vs a deterministic target (~$12 fix-gate alone at ~$2.3/question-run, plus controls)."
+      },
+      {
+        "mechanism": "UID0036-class sweep-depth variance (FLIPPER, probabilistic ~67% pass): the multi-period branch of landed R-WINDOW-4C fires correctly, but search subagents sometimes do not sweep far enough FORWARD past the ~2-year window to find late benchmark restatements, yielding 10.86 instead of GT 9.89. Evidence: historic repeats 9.89/9.89/10.86; the Stage II-B hard mechanistic control passed 2/3 with the single miss trace-attributed to pre-existing sweep-depth stochasticity, NOT the new rule text \u2014 i.e. the residual failure is search depth, not arbitration.",
+        "target_uids": "UID0036 (and UID0133-class multi-period survey-series comparisons needing post-window restatements)",
+        "candidate_fix": "The PREPARED one-sentence follow-up documented in STAGE2B_INTEGRATION_PLAN.md \u00a73.2.4 residual risk 5: amend the Operational requirement paragraph of vintage rule 4c in agent/skills/system_prompt.md (the block left untouched by Edit 2, formerly lines ~171-175) \u2014 its sweep mandate currently reads sweep 'beyond the window if the value is still changing at the edge'; append '...or the question compares multiple periods of the series', so searchers always sweep past the window edge for multi-period questions (the branch whose GT REQUIRES post-window restatements per the \u00a73.2.1 split convention). The sentence was pre-approved in the shipped plan as the designated follow-up if traces showed searchers refusing the deeper sweep \u2014 which is exactly what the 2/3 control miss showed.",
+        "gating": "Light adversarial pass still required (methodology contract: every rule edit gets break-finder + fix-verifier, even pre-approved sentences). Then \u00d75 repeats of UID0036 requiring \u22654/5 at 9.89, trace-checking any 10.86 for which 4c branch was cited; single-period controls \u00d73 to confirm the extended sweep never overturns a window-edge plateau: UID0093 (its fix DEPENDS on stopping at the (Y+2)_12 edge \u2014 the highest-risk interaction), plus UID0058, UID0019, UID0044, UID0133 \u00d71. Flipper target \u2192 \u00d75 gates; budget ~$30-40. Latency caveat: the fix deliberately deepens searcher sweeps (more subagent turns) on every multi-period 4c question."
+      }
+    ],
+    "notes": [
+      "Round-window vs agreement protocol: the validated Priority-0 protocol is 2 full runs + a sequential 3rd-run tie-break on disagreements. One full sharded run is ~41 min at 56 concurrency, and single-question wall-clock at effort=max is on the order of 15-17 min (133 questions / 56 concurrency over ~41 min) \u2014 a 15-min round window cannot fit even one sequential full run, and a SINGLE question is already at the budget edge. Mitigations already documented in-repo: the two runs can be launched CONCURRENTLY (the atomic PDF-render cache, LEDGER.md 2026-06-01 entry, makes concurrent same-UID runs safe \u2014 this is what validates run_repeats.py parallelism), collapsing 2 runs to ~41 min; but the tie-break 3rd run is inherently sequential and adds another full per-question latency. If the window is truly 15 min, the protocol degrades to: 1 run, submit everything, no agreement gating \u2014 which forfeits the measured floor-93/agreement-84% machinery; decide this BEFORE the round, not during it.",
+      "Documented latency lever with measured accuracy equivalence: the campaign-3 effort sweep (CAMPAIGN3_REPORT P0 section) found max \u2248 high \u2248 xhigh on accuracy; effort=max was retained only for comparability. Dropping to effort=high is the one pre-validated way to cut per-question latency for a tight round window without re-running accuracy validation from scratch.",
+      "Rules that add verification turns (and therefore per-question latency): (a) P2-PLANCHECK Edit D1 mandates a post-write_plan re-scan, possible lookup_terminology re-calls, and a second write_plan call when a word is missing \u2014 extra orchestrator turns on EVERY question; Edit D2 adds an arbitration gate check; (b) the UID0036 sweep-depth sentence deliberately deepens searcher sweeps past the window on multi-period 4c questions (more subagent turns); (c) R-ASREPORTED requires citing the entry in plan AND Phase 4.6; (d) R-SCOPE inherits the dispatch-searches-for-BOTH-tables tie-breaker pattern (subagent fan-out); (e) already in HEAD: R-WINDOW-4C mandates revision sweeps to the (Y+2)_12 window edge. Note the UID0093 regression itself was caused by 4.8 ADDING a verification turn ('confirm settlement persists into 1989') \u2014 verification turns are not free in accuracy either.",
+      "Validation-cost asymmetry that should drive campaign-4 ordering: deterministic-wrong targets (UID0113, UID0214, UID0051, UID0182) gate on \u00d73 runs; flipper targets (UID0204 38%, UID0084 44%, UID0036 ~67%, UID0093 table-selection) need \u00d75 repeats per arm to distinguish fix from base rate. Under time pressure, the R-SCOPE/R1-gate bundle (up to ~+2, deterministic targets, \u00d73 gates) and the R-PCTSCALE bundle (+0.6, deterministic, \u00d73) are the best gain-per-validation-minute; R-ASREPORTED is the worst (+0.2, \u00d75).",
+      "Sequencing constraint from NEXT_CAMPAIGN.md Priority 0: 'do NOT touch the agent before the competition run.' All four revivals and both coin-flip fixes are post-competition work unless the set's arrival leaves enough slack to complete full gating AND a re-baseline; a half-gated rule edit before a round is the documented worst case.",
+      "Cheap pre-competition item that directly shrinks round-time: CAMPAIGN3_REPORT recommendation 6 \u2014 4 of the 21 dry-run disagreements were comma-formatting-only variants (2602 vs 2,602); pinning thousands-separator formatting in FINAL_ANSWER rules shrinks the disagreement list and therefore the sequential 3rd-run tie-break workload, the scarcest resource in a time-boxed round. Companion scorer quirks (CLAUDE.md): keep '$' out of FINAL_ANSWER; UID0120's no-space GT list is unfixable agent-side.",
+      "Anchor hygiene for ALL staged edits above: every plan predates parts of current HEAD (Stage II-B landed after RULES_INTEGRATION_PLAN was written; line numbers like 'line 354/1731 at HEAD' are stale). Apply by anchor text only, after a byte-for-byte OLD-text re-verification against agent/skills/system_prompt.md and agent/finance_terminology_dictionary.yaml ($0, mandated by STAGE2B preconditions).",
+      "output/campaign3/staged_edit_R-PCTSCALE.yaml must NOT be applied as-is \u2014 STAGE2B \u00a74 marks it superseded (it is the draft the skeptics reviewed); the revival is the four-step bundle path, and the LEDGER forbids ever counting the standalone rule as +0.6. staged_edit_R-ROUND.yaml is not campaign-4 work: R-ROUND landed in Stage II.",
+      "Interaction already armed in HEAD: UID0113 was kept as a watch-only Stage II-B control because the landed R-FLOW-BASIS basis expansion could interfere with the future R-PCTSCALE fix \u2014 the -17.69 fix check of the revival bundle doubles as the interference detector; if it fails, check flow-basis citation in the trace before redesigning the percent-scale rule.",
+      "Per-question validation cost basis for budgeting the gates above: A-class ~$2.31-2.66, C-class ~$3.01-3.37, smoke ~$2.10 (RULES_INTEGRATION_PLAN validation-plan header); NEXT_CAMPAIGN budgets deferred-rule revival at ~$300-400 and coin-flip hardening at ~$150-250 total."
+    ]
+  }
+}

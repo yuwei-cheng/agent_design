@@ -1,0 +1,1796 @@
+{
+  "confirmation_full_run2": {
+    "UID0001": {
+      "seconds": 376.2,
+      "correct": true
+    },
+    "UID0003": {
+      "seconds": 369.7,
+      "correct": true
+    },
+    "UID0004": {
+      "seconds": 425.0,
+      "correct": true
+    },
+    "UID0005": {
+      "seconds": 1186.5,
+      "correct": true
+    },
+    "UID0007": {
+      "seconds": 619.2,
+      "correct": true
+    },
+    "UID0009": {
+      "seconds": 266.6,
+      "correct": true
+    },
+    "UID0010": {
+      "seconds": 677.6,
+      "correct": true
+    },
+    "UID0012": {
+      "seconds": 485.5,
+      "correct": true
+    },
+    "UID0013": {
+      "seconds": 912.6,
+      "correct": true
+    },
+    "UID0015": {
+      "seconds": 330.6,
+      "correct": true
+    },
+    "UID0017": {
+      "seconds": 349.4,
+      "correct": true
+    },
+    "UID0018": {
+      "seconds": 740.0,
+      "correct": true
+    },
+    "UID0019": {
+      "seconds": 688.8,
+      "correct": true
+    },
+    "UID0022": {
+      "seconds": 441.9,
+      "correct": true
+    },
+    "UID0025": {
+      "seconds": 689.6,
+      "correct": true
+    },
+    "UID0027": {
+      "seconds": 727.6,
+      "correct": true
+    },
+    "UID0028": {
+      "seconds": 759.0,
+      "correct": true
+    },
+    "UID0029": {
+      "seconds": 398.4,
+      "correct": true
+    },
+    "UID0030": {
+      "seconds": 431.5,
+      "correct": false
+    },
+    "UID0031": {
+      "seconds": 285.4,
+      "correct": true
+    },
+    "UID0032": {
+      "seconds": 281.1,
+      "correct": true
+    },
+    "UID0035": {
+      "seconds": 355.1,
+      "correct": true
+    },
+    "UID0036": {
+      "seconds": 834.0,
+      "correct": true
+    },
+    "UID0037": {
+      "seconds": 334.6,
+      "correct": true
+    },
+    "UID0039": {
+      "seconds": 774.7,
+      "correct": false
+    },
+    "UID0042": {
+      "seconds": 439.1,
+      "correct": true
+    },
+    "UID0044": {
+      "seconds": 352.8,
+      "correct": true
+    },
+    "UID0049": {
+      "seconds": 459.9,
+      "correct": false
+    },
+    "UID0050": {
+      "seconds": 315.9,
+      "correct": true
+    },
+    "UID0053": {
+      "seconds": 268.5,
+      "correct": true
+    },
+    "UID0055": {
+      "seconds": 481.7,
+      "correct": true
+    },
+    "UID0056": {
+      "seconds": 931.7,
+      "correct": true
+    },
+    "UID0057": {
+      "seconds": 627.1,
+      "correct": true
+    },
+    "UID0058": {
+      "seconds": 493.3,
+      "correct": true
+    },
+    "UID0059": {
+      "seconds": 1037.9,
+      "correct": true
+    },
+    "UID0062": {
+      "seconds": 466.0,
+      "correct": false
+    },
+    "UID0065": {
+      "seconds": 371.2,
+      "correct": true
+    },
+    "UID0068": {
+      "seconds": 317.4,
+      "correct": true
+    },
+    "UID0069": {
+      "seconds": 511.4,
+      "correct": false
+    },
+    "UID0071": {
+      "seconds": 486.3,
+      "correct": true
+    },
+    "UID0073": {
+      "seconds": 581.6,
+      "correct": true
+    },
+    "UID0077": {
+      "seconds": 690.3,
+      "correct": true
+    },
+    "UID0083": {
+      "seconds": 630.0,
+      "correct": true
+    },
+    "UID0084": {
+      "seconds": 943.0,
+      "correct": false
+    },
+    "UID0085": {
+      "seconds": 268.8,
+      "correct": true
+    },
+    "UID0086": {
+      "seconds": 246.9,
+      "correct": true
+    },
+    "UID0093": {
+      "seconds": 661.0,
+      "correct": true
+    },
+    "UID0094": {
+      "seconds": 400.7,
+      "correct": true
+    },
+    "UID0096": {
+      "seconds": 924.1,
+      "correct": false
+    },
+    "UID0097": {
+      "seconds": 195.5,
+      "correct": true
+    },
+    "UID0100": {
+      "seconds": 601.8,
+      "correct": true
+    },
+    "UID0101": {
+      "seconds": 418.3,
+      "correct": true
+    },
+    "UID0102": {
+      "seconds": 436.0,
+      "correct": true
+    },
+    "UID0103": {
+      "seconds": 407.7,
+      "correct": true
+    },
+    "UID0108": {
+      "seconds": 444.7,
+      "correct": true
+    },
+    "UID0109": {
+      "seconds": 664.8,
+      "correct": true
+    },
+    "UID0110": {
+      "seconds": 941.5,
+      "correct": false
+    },
+    "UID0111": {
+      "seconds": 482.2,
+      "correct": true
+    },
+    "UID0112": {
+      "seconds": 334.7,
+      "correct": true
+    },
+    "UID0113": {
+      "seconds": 458.0,
+      "correct": false
+    },
+    "UID0114": {
+      "seconds": 1120.5,
+      "correct": false
+    },
+    "UID0117": {
+      "seconds": 777.6,
+      "correct": true
+    },
+    "UID0118": {
+      "seconds": 934.2,
+      "correct": true
+    },
+    "UID0120": {
+      "seconds": 345.7,
+      "correct": false
+    },
+    "UID0121": {
+      "seconds": 581.3,
+      "correct": true
+    },
+    "UID0122": {
+      "seconds": 421.4,
+      "correct": true
+    },
+    "UID0123": {
+      "seconds": 399.4,
+      "correct": true
+    },
+    "UID0124": {
+      "seconds": 538.5,
+      "correct": true
+    },
+    "UID0130": {
+      "seconds": 490.1,
+      "correct": true
+    },
+    "UID0133": {
+      "seconds": 342.3,
+      "correct": true
+    },
+    "UID0134": {
+      "seconds": 370.3,
+      "correct": true
+    },
+    "UID0135": {
+      "seconds": 1053.0,
+      "correct": false
+    },
+    "UID0136": {
+      "seconds": 347.3,
+      "correct": true
+    },
+    "UID0140": {
+      "seconds": 750.7,
+      "correct": true
+    },
+    "UID0147": {
+      "seconds": 1036.5,
+      "correct": false
+    },
+    "UID0148": {
+      "seconds": 561.0,
+      "correct": true
+    },
+    "UID0149": {
+      "seconds": 444.1,
+      "correct": true
+    },
+    "UID0150": {
+      "seconds": 521.2,
+      "correct": true
+    },
+    "UID0154": {
+      "seconds": 372.1,
+      "correct": false
+    },
+    "UID0155": {
+      "seconds": 333.2,
+      "correct": false
+    },
+    "UID0161": {
+      "seconds": 513.2,
+      "correct": true
+    },
+    "UID0165": {
+      "seconds": 383.5,
+      "correct": false
+    },
+    "UID0168": {
+      "seconds": 362.1,
+      "correct": true
+    },
+    "UID0169": {
+      "seconds": 337.1,
+      "correct": true
+    },
+    "UID0170": {
+      "seconds": 550.6,
+      "correct": true
+    },
+    "UID0172": {
+      "seconds": 634.2,
+      "correct": false
+    },
+    "UID0173": {
+      "seconds": 312.0,
+      "correct": true
+    },
+    "UID0174": {
+      "seconds": 662.2,
+      "correct": true
+    },
+    "UID0175": {
+      "seconds": 283.9,
+      "correct": false
+    },
+    "UID0177": {
+      "seconds": 408.8,
+      "correct": true
+    },
+    "UID0179": {
+      "seconds": 731.6,
+      "correct": false
+    },
+    "UID0180": {
+      "seconds": 373.8,
+      "correct": true
+    },
+    "UID0182": {
+      "seconds": 555.8,
+      "correct": true
+    },
+    "UID0183": {
+      "seconds": 421.0,
+      "correct": true
+    },
+    "UID0184": {
+      "seconds": 239.6,
+      "correct": true
+    },
+    "UID0187": {
+      "seconds": 211.5,
+      "correct": true
+    },
+    "UID0188": {
+      "seconds": 1234.6,
+      "correct": false
+    },
+    "UID0190": {
+      "seconds": 330.9,
+      "correct": true
+    },
+    "UID0193": {
+      "seconds": 949.7,
+      "correct": false
+    },
+    "UID0194": {
+      "seconds": 365.7,
+      "correct": false
+    },
+    "UID0195": {
+      "seconds": 407.7,
+      "correct": true
+    },
+    "UID0196": {
+      "seconds": 533.3,
+      "correct": true
+    },
+    "UID0201": {
+      "seconds": 369.0,
+      "correct": true
+    },
+    "UID0203": {
+      "seconds": 1002.7,
+      "correct": false
+    },
+    "UID0204": {
+      "seconds": 286.6,
+      "correct": false
+    },
+    "UID0205": {
+      "seconds": 815.2,
+      "correct": true
+    },
+    "UID0207": {
+      "seconds": 237.4,
+      "correct": true
+    },
+    "UID0211": {
+      "seconds": 278.4,
+      "correct": true
+    },
+    "UID0212": {
+      "seconds": 481.2,
+      "correct": true
+    },
+    "UID0213": {
+      "seconds": 324.1,
+      "correct": true
+    },
+    "UID0214": {
+      "seconds": 285.2,
+      "correct": false
+    },
+    "UID0215": {
+      "seconds": 408.7,
+      "correct": true
+    },
+    "UID0216": {
+      "seconds": 1502.1,
+      "correct": false
+    },
+    "UID0218": {
+      "seconds": 241.7,
+      "correct": true
+    },
+    "UID0219": {
+      "seconds": 827.9,
+      "correct": true
+    },
+    "UID0220": {
+      "seconds": 419.8,
+      "correct": true
+    },
+    "UID0221": {
+      "seconds": 401.3,
+      "correct": true
+    },
+    "UID0222": {
+      "seconds": 387.4,
+      "correct": true
+    },
+    "UID0223": {
+      "seconds": 418.3,
+      "correct": false
+    },
+    "UID0224": {
+      "seconds": 420.5,
+      "correct": true
+    },
+    "UID0225": {
+      "seconds": 560.6,
+      "correct": true
+    },
+    "UID0226": {
+      "seconds": 386.7,
+      "correct": true
+    },
+    "UID0227": {
+      "seconds": 405.9,
+      "correct": false
+    },
+    "UID0228": {
+      "seconds": 290.6,
+      "correct": true
+    },
+    "UID0230": {
+      "seconds": 296.8,
+      "correct": false
+    },
+    "UID0233": {
+      "seconds": 725.4,
+      "correct": true
+    },
+    "UID0237": {
+      "seconds": 1235.3,
+      "correct": false
+    },
+    "UID0238": {
+      "seconds": 469.4,
+      "correct": false
+    },
+    "UID0240": {
+      "seconds": 707.1,
+      "correct": false
+    },
+    "UID0243": {
+      "seconds": 345.0,
+      "correct": true
+    },
+    "UID0244": {
+      "seconds": 560.3,
+      "correct": true
+    },
+    "UID0245": {
+      "seconds": 574.8,
+      "correct": true
+    },
+    "UID0246": {
+      "seconds": 756.9,
+      "correct": true
+    }
+  },
+  "full_run_48max": {
+    "UID0001": {
+      "seconds": 610.7,
+      "correct": true
+    },
+    "UID0003": {
+      "seconds": 374.8,
+      "correct": true
+    },
+    "UID0004": {
+      "seconds": 529.3,
+      "correct": true
+    },
+    "UID0005": {
+      "seconds": 1024.4,
+      "correct": true
+    },
+    "UID0007": {
+      "seconds": 642.6,
+      "correct": true
+    },
+    "UID0009": {
+      "seconds": 328.5,
+      "correct": true
+    },
+    "UID0010": {
+      "seconds": 704.9,
+      "correct": true
+    },
+    "UID0012": {
+      "seconds": 685.3,
+      "correct": false
+    },
+    "UID0013": {
+      "seconds": 1146.3,
+      "correct": true
+    },
+    "UID0015": {
+      "seconds": 347.3,
+      "correct": true
+    },
+    "UID0017": {
+      "seconds": 460.3,
+      "correct": true
+    },
+    "UID0018": {
+      "seconds": 590.7,
+      "correct": true
+    },
+    "UID0019": {
+      "seconds": 731.8,
+      "correct": true
+    },
+    "UID0022": {
+      "seconds": 527.3,
+      "correct": true
+    },
+    "UID0025": {
+      "seconds": 641.3,
+      "correct": true
+    },
+    "UID0027": {
+      "seconds": 375.4,
+      "correct": true
+    },
+    "UID0028": {
+      "seconds": 689.7,
+      "correct": true
+    },
+    "UID0029": {
+      "seconds": 489.5,
+      "correct": true
+    },
+    "UID0030": {
+      "seconds": 652.2,
+      "correct": false
+    },
+    "UID0031": {
+      "seconds": 500.6,
+      "correct": true
+    },
+    "UID0032": {
+      "seconds": 272.2,
+      "correct": true
+    },
+    "UID0035": {
+      "seconds": 336.2,
+      "correct": true
+    },
+    "UID0036": {
+      "seconds": 814.3,
+      "correct": true
+    },
+    "UID0037": {
+      "seconds": 306.6,
+      "correct": true
+    },
+    "UID0039": {
+      "seconds": 705.3,
+      "correct": false
+    },
+    "UID0042": {
+      "seconds": 452.3,
+      "correct": true
+    },
+    "UID0044": {
+      "seconds": 420.0,
+      "correct": true
+    },
+    "UID0049": {
+      "seconds": 829.1,
+      "correct": false
+    },
+    "UID0050": {
+      "seconds": 346.4,
+      "correct": true
+    },
+    "UID0053": {
+      "seconds": 288.9,
+      "correct": true
+    },
+    "UID0055": {
+      "seconds": 532.5,
+      "correct": true
+    },
+    "UID0056": {
+      "seconds": 802.8,
+      "correct": true
+    },
+    "UID0057": {
+      "seconds": 601.5,
+      "correct": true
+    },
+    "UID0058": {
+      "seconds": 1005.8,
+      "correct": true
+    },
+    "UID0059": {
+      "seconds": 1196.8,
+      "correct": false
+    },
+    "UID0062": {
+      "seconds": 522.6,
+      "correct": true
+    },
+    "UID0065": {
+      "seconds": 402.8,
+      "correct": true
+    },
+    "UID0068": {
+      "seconds": 306.9,
+      "correct": true
+    },
+    "UID0069": {
+      "seconds": 612.2,
+      "correct": false
+    },
+    "UID0071": {
+      "seconds": 598.3,
+      "correct": true
+    },
+    "UID0073": {
+      "seconds": 531.8,
+      "correct": true
+    },
+    "UID0077": {
+      "seconds": 516.4,
+      "correct": true
+    },
+    "UID0083": {
+      "seconds": 936.1,
+      "correct": true
+    },
+    "UID0084": {
+      "seconds": 795.0,
+      "correct": true
+    },
+    "UID0085": {
+      "seconds": 333.2,
+      "correct": true
+    },
+    "UID0086": {
+      "seconds": 2012.1,
+      "correct": true
+    },
+    "UID0093": {
+      "seconds": 890.0,
+      "correct": false
+    },
+    "UID0094": {
+      "seconds": 395.7,
+      "correct": true
+    },
+    "UID0096": {
+      "seconds": 827.8,
+      "correct": false
+    },
+    "UID0097": {
+      "seconds": 224.6,
+      "correct": true
+    },
+    "UID0100": {
+      "seconds": 528.9,
+      "correct": false
+    },
+    "UID0101": {
+      "seconds": 2247.1,
+      "correct": true
+    },
+    "UID0102": {
+      "seconds": 388.3,
+      "correct": true
+    },
+    "UID0103": {
+      "seconds": 354.4,
+      "correct": true
+    },
+    "UID0108": {
+      "seconds": 409.8,
+      "correct": true
+    },
+    "UID0109": {
+      "seconds": 575.4,
+      "correct": true
+    },
+    "UID0110": {
+      "seconds": 674.3,
+      "correct": false
+    },
+    "UID0111": {
+      "seconds": 1055.1,
+      "correct": true
+    },
+    "UID0112": {
+      "seconds": 493.7,
+      "correct": true
+    },
+    "UID0113": {
+      "seconds": 650.4,
+      "correct": false
+    },
+    "UID0114": {
+      "seconds": 860.3,
+      "correct": true
+    },
+    "UID0117": {
+      "seconds": 569.5,
+      "correct": true
+    },
+    "UID0118": {
+      "seconds": 1288.8,
+      "correct": true
+    },
+    "UID0120": {
+      "seconds": 574.3,
+      "correct": false
+    },
+    "UID0121": {
+      "seconds": 2416.0,
+      "correct": true
+    },
+    "UID0122": {
+      "seconds": 483.7,
+      "correct": true
+    },
+    "UID0123": {
+      "seconds": 484.8,
+      "correct": true
+    },
+    "UID0124": {
+      "seconds": 458.8,
+      "correct": false
+    },
+    "UID0130": {
+      "seconds": 475.6,
+      "correct": false
+    },
+    "UID0133": {
+      "seconds": 358.5,
+      "correct": true
+    },
+    "UID0134": {
+      "seconds": 360.9,
+      "correct": true
+    },
+    "UID0135": {
+      "seconds": 1043.0,
+      "correct": false
+    },
+    "UID0136": {
+      "seconds": 279.3,
+      "correct": true
+    },
+    "UID0140": {
+      "seconds": 1194.3,
+      "correct": false
+    },
+    "UID0147": {
+      "seconds": 1560.2,
+      "correct": false
+    },
+    "UID0148": {
+      "seconds": 596.0,
+      "correct": true
+    },
+    "UID0149": {
+      "seconds": 595.2,
+      "correct": true
+    },
+    "UID0150": {
+      "seconds": 568.5,
+      "correct": false
+    },
+    "UID0154": {
+      "seconds": 655.4,
+      "correct": false
+    },
+    "UID0155": {
+      "seconds": 585.4,
+      "correct": false
+    },
+    "UID0161": {
+      "seconds": 447.7,
+      "correct": true
+    },
+    "UID0165": {
+      "seconds": 822.3,
+      "correct": false
+    },
+    "UID0168": {
+      "seconds": 359.0,
+      "correct": true
+    },
+    "UID0169": {
+      "seconds": 270.8,
+      "correct": true
+    },
+    "UID0170": {
+      "seconds": 375.1,
+      "correct": true
+    },
+    "UID0172": {
+      "seconds": 434.7,
+      "correct": false
+    },
+    "UID0173": {
+      "seconds": 314.6,
+      "correct": true
+    },
+    "UID0174": {
+      "seconds": 447.7,
+      "correct": true
+    },
+    "UID0175": {
+      "seconds": 282.2,
+      "correct": false
+    },
+    "UID0177": {
+      "seconds": 2025.0,
+      "correct": true
+    },
+    "UID0179": {
+      "seconds": 970.0,
+      "correct": false
+    },
+    "UID0180": {
+      "seconds": 346.9,
+      "correct": true
+    },
+    "UID0182": {
+      "seconds": 1154.1,
+      "correct": false
+    },
+    "UID0183": {
+      "seconds": 521.6,
+      "correct": true
+    },
+    "UID0184": {
+      "seconds": 217.7,
+      "correct": true
+    },
+    "UID0187": {
+      "seconds": 219.0,
+      "correct": true
+    },
+    "UID0188": {
+      "seconds": 970.0,
+      "correct": false
+    },
+    "UID0190": {
+      "seconds": 336.4,
+      "correct": true
+    },
+    "UID0193": {
+      "seconds": 1112.3,
+      "correct": false
+    },
+    "UID0194": {
+      "seconds": 2126.0,
+      "correct": false
+    },
+    "UID0195": {
+      "seconds": 478.5,
+      "correct": true
+    },
+    "UID0196": {
+      "seconds": 365.7,
+      "correct": true
+    },
+    "UID0201": {
+      "seconds": 385.1,
+      "correct": true
+    },
+    "UID0203": {
+      "seconds": 2668.3,
+      "correct": true
+    },
+    "UID0204": {
+      "seconds": 493.1,
+      "correct": false
+    },
+    "UID0205": {
+      "seconds": 2486.9,
+      "correct": true
+    },
+    "UID0207": {
+      "seconds": 224.1,
+      "correct": true
+    },
+    "UID0211": {
+      "seconds": 1921.8,
+      "correct": true
+    },
+    "UID0212": {
+      "seconds": 330.1,
+      "correct": true
+    },
+    "UID0213": {
+      "seconds": 432.5,
+      "correct": true
+    },
+    "UID0214": {
+      "seconds": 354.3,
+      "correct": false
+    },
+    "UID0215": {
+      "seconds": 481.4,
+      "correct": true
+    },
+    "UID0216": {
+      "seconds": 1078.0,
+      "correct": false
+    },
+    "UID0218": {
+      "seconds": 277.6,
+      "correct": true
+    },
+    "UID0219": {
+      "seconds": 723.3,
+      "correct": true
+    },
+    "UID0220": {
+      "seconds": 528.2,
+      "correct": true
+    },
+    "UID0221": {
+      "seconds": 306.6,
+      "correct": true
+    },
+    "UID0222": {
+      "seconds": 738.6,
+      "correct": true
+    },
+    "UID0223": {
+      "seconds": 432.8,
+      "correct": false
+    },
+    "UID0224": {
+      "seconds": 496.2,
+      "correct": true
+    },
+    "UID0225": {
+      "seconds": 452.0,
+      "correct": true
+    },
+    "UID0226": {
+      "seconds": 248.2,
+      "correct": true
+    },
+    "UID0227": {
+      "seconds": 487.1,
+      "correct": false
+    },
+    "UID0228": {
+      "seconds": 449.0,
+      "correct": true
+    },
+    "UID0230": {
+      "seconds": 322.5,
+      "correct": false
+    },
+    "UID0233": {
+      "seconds": 366.1,
+      "correct": true
+    },
+    "UID0237": {
+      "seconds": 701.1,
+      "correct": true
+    },
+    "UID0238": {
+      "seconds": 633.0,
+      "correct": false
+    },
+    "UID0240": {
+      "seconds": 979.5,
+      "correct": false
+    },
+    "UID0243": {
+      "seconds": 398.2,
+      "correct": true
+    },
+    "UID0244": {
+      "seconds": 920.1,
+      "correct": true
+    },
+    "UID0245": {
+      "seconds": 465.6,
+      "correct": true
+    },
+    "UID0246": {
+      "seconds": 1326.3,
+      "correct": true
+    }
+  },
+  "confirmation_full_allrules": {
+    "UID0001": {
+      "seconds": 355.4,
+      "correct": true
+    },
+    "UID0003": {
+      "seconds": 472.5,
+      "correct": true
+    },
+    "UID0004": {
+      "seconds": 601.7,
+      "correct": true
+    },
+    "UID0005": {
+      "seconds": 610.4,
+      "correct": false
+    },
+    "UID0007": {
+      "seconds": 767.8,
+      "correct": true
+    },
+    "UID0009": {
+      "seconds": 330.6,
+      "correct": true
+    },
+    "UID0010": {
+      "seconds": 688.8,
+      "correct": true
+    },
+    "UID0012": {
+      "seconds": 735.0,
+      "correct": false
+    },
+    "UID0013": {
+      "seconds": 988.5,
+      "correct": true
+    },
+    "UID0015": {
+      "seconds": 344.6,
+      "correct": true
+    },
+    "UID0017": {
+      "seconds": 400.2,
+      "correct": true
+    },
+    "UID0018": {
+      "seconds": 518.1,
+      "correct": false
+    },
+    "UID0019": {
+      "seconds": 531.5,
+      "correct": true
+    },
+    "UID0022": {
+      "seconds": 509.1,
+      "correct": true
+    },
+    "UID0025": {
+      "seconds": 752.7,
+      "correct": true
+    },
+    "UID0027": {
+      "seconds": 652.2,
+      "correct": true
+    },
+    "UID0028": {
+      "seconds": 868.1,
+      "correct": true
+    },
+    "UID0029": {
+      "seconds": 471.4,
+      "correct": true
+    },
+    "UID0030": {
+      "seconds": 464.1,
+      "correct": false
+    },
+    "UID0031": {
+      "seconds": 482.8,
+      "correct": true
+    },
+    "UID0032": {
+      "seconds": 297.8,
+      "correct": true
+    },
+    "UID0035": {
+      "seconds": 366.5,
+      "correct": true
+    },
+    "UID0036": {
+      "seconds": 719.1,
+      "correct": true
+    },
+    "UID0037": {
+      "seconds": 294.0,
+      "correct": true
+    },
+    "UID0039": {
+      "seconds": 454.0,
+      "correct": false
+    },
+    "UID0042": {
+      "seconds": 611.3,
+      "correct": true
+    },
+    "UID0044": {
+      "seconds": 422.2,
+      "correct": true
+    },
+    "UID0049": {
+      "seconds": 727.9,
+      "correct": false
+    },
+    "UID0050": {
+      "seconds": 324.5,
+      "correct": true
+    },
+    "UID0053": {
+      "seconds": 286.8,
+      "correct": true
+    },
+    "UID0055": {
+      "seconds": 553.4,
+      "correct": true
+    },
+    "UID0056": {
+      "seconds": 1332.0,
+      "correct": true
+    },
+    "UID0057": {
+      "seconds": 652.6,
+      "correct": true
+    },
+    "UID0058": {
+      "seconds": 529.1,
+      "correct": true
+    },
+    "UID0059": {
+      "seconds": 860.6,
+      "correct": true
+    },
+    "UID0062": {
+      "seconds": 558.4,
+      "correct": false
+    },
+    "UID0065": {
+      "seconds": 312.2,
+      "correct": true
+    },
+    "UID0068": {
+      "seconds": 280.3,
+      "correct": true
+    },
+    "UID0069": {
+      "seconds": 580.7,
+      "correct": false
+    },
+    "UID0071": {
+      "seconds": 526.1,
+      "correct": true
+    },
+    "UID0073": {
+      "seconds": 727.9,
+      "correct": true
+    },
+    "UID0077": {
+      "seconds": 473.7,
+      "correct": true
+    },
+    "UID0083": {
+      "seconds": 855.7,
+      "correct": true
+    },
+    "UID0084": {
+      "seconds": 673.2,
+      "correct": false
+    },
+    "UID0085": {
+      "seconds": 408.3,
+      "correct": true
+    },
+    "UID0086": {
+      "seconds": 233.2,
+      "correct": true
+    },
+    "UID0093": {
+      "seconds": 1551.5,
+      "correct": false
+    },
+    "UID0094": {
+      "seconds": 409.8,
+      "correct": true
+    },
+    "UID0096": {
+      "seconds": 814.1,
+      "correct": false
+    },
+    "UID0097": {
+      "seconds": 192.8,
+      "correct": true
+    },
+    "UID0100": {
+      "seconds": 509.7,
+      "correct": true
+    },
+    "UID0101": {
+      "seconds": 487.0,
+      "correct": true
+    },
+    "UID0102": {
+      "seconds": 406.6,
+      "correct": true
+    },
+    "UID0103": {
+      "seconds": 369.7,
+      "correct": true
+    },
+    "UID0108": {
+      "seconds": 332.4,
+      "correct": true
+    },
+    "UID0109": {
+      "seconds": 506.6,
+      "correct": true
+    },
+    "UID0110": {
+      "seconds": 758.1,
+      "correct": false
+    },
+    "UID0111": {
+      "seconds": 347.3,
+      "correct": true
+    },
+    "UID0112": {
+      "seconds": 332.4,
+      "correct": true
+    },
+    "UID0113": {
+      "seconds": 658.9,
+      "correct": false
+    },
+    "UID0114": {
+      "seconds": 1156.8,
+      "correct": false
+    },
+    "UID0117": {
+      "seconds": 406.4,
+      "correct": true
+    },
+    "UID0118": {
+      "seconds": 1145.5,
+      "correct": true
+    },
+    "UID0120": {
+      "seconds": 351.8,
+      "correct": false
+    },
+    "UID0121": {
+      "seconds": 664.5,
+      "correct": false
+    },
+    "UID0122": {
+      "seconds": 527.0,
+      "correct": true
+    },
+    "UID0123": {
+      "seconds": 513.3,
+      "correct": true
+    },
+    "UID0124": {
+      "seconds": 848.3,
+      "correct": true
+    },
+    "UID0130": {
+      "seconds": 381.2,
+      "correct": false
+    },
+    "UID0133": {
+      "seconds": 359.8,
+      "correct": true
+    },
+    "UID0134": {
+      "seconds": 382.5,
+      "correct": true
+    },
+    "UID0135": {
+      "seconds": 973.9,
+      "correct": false
+    },
+    "UID0136": {
+      "seconds": 282.4,
+      "correct": true
+    },
+    "UID0140": {
+      "seconds": 905.4,
+      "correct": true
+    },
+    "UID0147": {
+      "seconds": 1191.2,
+      "correct": false
+    },
+    "UID0148": {
+      "seconds": 693.3,
+      "correct": true
+    },
+    "UID0149": {
+      "seconds": 691.7,
+      "correct": true
+    },
+    "UID0150": {
+      "seconds": 658.9,
+      "correct": true
+    },
+    "UID0154": {
+      "seconds": 408.3,
+      "correct": false
+    },
+    "UID0155": {
+      "seconds": 424.1,
+      "correct": false
+    },
+    "UID0161": {
+      "seconds": 334.9,
+      "correct": true
+    },
+    "UID0165": {
+      "seconds": 708.6,
+      "correct": false
+    },
+    "UID0168": {
+      "seconds": 423.2,
+      "correct": true
+    },
+    "UID0169": {
+      "seconds": 301.6,
+      "correct": true
+    },
+    "UID0170": {
+      "seconds": 578.4,
+      "correct": true
+    },
+    "UID0172": {
+      "seconds": 410.8,
+      "correct": false
+    },
+    "UID0173": {
+      "seconds": 362.3,
+      "correct": true
+    },
+    "UID0174": {
+      "seconds": 456.0,
+      "correct": true
+    },
+    "UID0175": {
+      "seconds": 251.0,
+      "correct": false
+    },
+    "UID0177": {
+      "seconds": 643.0,
+      "correct": true
+    },
+    "UID0179": {
+      "seconds": 899.9,
+      "correct": false
+    },
+    "UID0180": {
+      "seconds": 457.5,
+      "correct": true
+    },
+    "UID0182": {
+      "seconds": 610.1,
+      "correct": true
+    },
+    "UID0183": {
+      "seconds": 356.1,
+      "correct": true
+    },
+    "UID0184": {
+      "seconds": 274.0,
+      "correct": true
+    },
+    "UID0187": {
+      "seconds": 255.0,
+      "correct": true
+    },
+    "UID0188": {
+      "seconds": 1341.9,
+      "correct": false
+    },
+    "UID0190": {
+      "seconds": 354.6,
+      "correct": true
+    },
+    "UID0193": {
+      "seconds": 712.9,
+      "correct": false
+    },
+    "UID0194": {
+      "seconds": 413.3,
+      "correct": false
+    },
+    "UID0195": {
+      "seconds": 592.3,
+      "correct": true
+    },
+    "UID0196": {
+      "seconds": 367.1,
+      "correct": true
+    },
+    "UID0201": {
+      "seconds": 349.3,
+      "correct": true
+    },
+    "UID0203": {
+      "seconds": 1145.6,
+      "correct": true
+    },
+    "UID0204": {
+      "seconds": 280.3,
+      "correct": false
+    },
+    "UID0205": {
+      "seconds": 652.7,
+      "correct": true
+    },
+    "UID0207": {
+      "seconds": 245.7,
+      "correct": true
+    },
+    "UID0211": {
+      "seconds": 438.5,
+      "correct": true
+    },
+    "UID0212": {
+      "seconds": 300.1,
+      "correct": true
+    },
+    "UID0213": {
+      "seconds": 329.4,
+      "correct": true
+    },
+    "UID0214": {
+      "seconds": 431.3,
+      "correct": false
+    },
+    "UID0215": {
+      "seconds": 499.0,
+      "correct": true
+    },
+    "UID0216": {
+      "seconds": 1424.4,
+      "correct": false
+    },
+    "UID0218": {
+      "seconds": 296.0,
+      "correct": true
+    },
+    "UID0219": {
+      "seconds": 915.0,
+      "correct": false
+    },
+    "UID0220": {
+      "seconds": 547.5,
+      "correct": true
+    },
+    "UID0221": {
+      "seconds": 435.3,
+      "correct": true
+    },
+    "UID0222": {
+      "seconds": 512.2,
+      "correct": true
+    },
+    "UID0223": {
+      "seconds": 446.6,
+      "correct": false
+    },
+    "UID0224": {
+      "seconds": 282.8,
+      "correct": true
+    },
+    "UID0225": {
+      "seconds": 448.8,
+      "correct": true
+    },
+    "UID0226": {
+      "seconds": 306.3,
+      "correct": true
+    },
+    "UID0227": {
+      "seconds": 437.0,
+      "correct": false
+    },
+    "UID0228": {
+      "seconds": 421.0,
+      "correct": true
+    },
+    "UID0230": {
+      "seconds": 249.2,
+      "correct": false
+    },
+    "UID0233": {
+      "seconds": 340.0,
+      "correct": true
+    },
+    "UID0237": {
+      "seconds": 599.0,
+      "correct": true
+    },
+    "UID0238": {
+      "seconds": 404.2,
+      "correct": false
+    },
+    "UID0240": {
+      "seconds": 1139.5,
+      "correct": false
+    },
+    "UID0243": {
+      "seconds": 302.8,
+      "correct": true
+    },
+    "UID0244": {
+      "seconds": 741.4,
+      "correct": false
+    },
+    "UID0245": {
+      "seconds": 437.2,
+      "correct": true
+    },
+    "UID0246": {
+      "seconds": 848.9,
+      "correct": true
+    }
+  },
+  "unseen_real_c3head_r1": {
+    "UID0014": {
+      "seconds": 1482.7,
+      "correct": false
+    },
+    "UID0026": {
+      "seconds": 415.2,
+      "correct": true
+    },
+    "UID0033": {
+      "seconds": 297.3,
+      "correct": true
+    },
+    "UID0034": {
+      "seconds": 158.2,
+      "correct": true
+    },
+    "UID0038": {
+      "seconds": 481.3,
+      "correct": true
+    },
+    "UID0046": {
+      "seconds": 167.1,
+      "correct": true
+    },
+    "UID0054": {
+      "seconds": 299.5,
+      "correct": true
+    },
+    "UID0066": {
+      "seconds": 309.6,
+      "correct": true
+    },
+    "UID0076": {
+      "seconds": 578.2,
+      "correct": true
+    },
+    "UID0078": {
+      "seconds": 492.8,
+      "correct": true
+    },
+    "UID0079": {
+      "seconds": 334.6,
+      "correct": true
+    },
+    "UID0082": {
+      "seconds": 352.9,
+      "correct": true
+    },
+    "UID0090": {
+      "seconds": 347.6,
+      "correct": true
+    },
+    "UID0091": {
+      "seconds": 644.5,
+      "correct": true
+    },
+    "UID0099": {
+      "seconds": 641.8,
+      "correct": true
+    },
+    "UID0126": {
+      "seconds": 426.7,
+      "correct": true
+    },
+    "UID0127": {
+      "seconds": 336.9,
+      "correct": true
+    },
+    "UID0128": {
+      "seconds": 573.9,
+      "correct": true
+    },
+    "UID0139": {
+      "seconds": 380.1,
+      "correct": true
+    },
+    "UID0156": {
+      "seconds": 338.0,
+      "correct": true
+    },
+    "UID0158": {
+      "seconds": 956.6,
+      "correct": false
+    },
+    "UID0171": {
+      "seconds": 1061.9,
+      "correct": false
+    },
+    "UID0181": {
+      "seconds": 253.8,
+      "correct": true
+    },
+    "UID0197": {
+      "seconds": 358.6,
+      "correct": true
+    },
+    "UID0208": {
+      "seconds": 552.3,
+      "correct": true
+    },
+    "UID0210": {
+      "seconds": 654.8,
+      "correct": true
+    },
+    "UID0229": {
+      "seconds": 292.9,
+      "correct": true
+    },
+    "UID0232": {
+      "seconds": 405.1,
+      "correct": true
+    },
+    "UID0235": {
+      "seconds": 299.3,
+      "correct": true
+    },
+    "UID0239": {
+      "seconds": 293.6,
+      "correct": true
+    }
+  },
+  "unseen_synth_c3head_r1": {
+    "SYN0001": {
+      "seconds": 157.9,
+      "correct": true
+    },
+    "SYN0004": {
+      "seconds": 199.1,
+      "correct": true
+    },
+    "SYN0007": {
+      "seconds": 202.4,
+      "correct": true
+    },
+    "SYN0011": {
+      "seconds": 179.1,
+      "correct": true
+    },
+    "SYN0013": {
+      "seconds": 215.6,
+      "correct": true
+    },
+    "SYN0018": {
+      "seconds": 177.7,
+      "correct": true
+    },
+    "SYN0021": {
+      "seconds": 244.8,
+      "correct": true
+    },
+    "SYN0025": {
+      "seconds": 178.4,
+      "correct": true
+    },
+    "SYN0026": {
+      "seconds": 203.4,
+      "correct": true
+    },
+    "SYN0029": {
+      "seconds": 150.2,
+      "correct": true
+    },
+    "SYN0032": {
+      "seconds": 192.9,
+      "correct": true
+    },
+    "SYN0037": {
+      "seconds": 146.6,
+      "correct": true
+    },
+    "SYN0040": {
+      "seconds": 175.2,
+      "correct": true
+    },
+    "SYN0042": {
+      "seconds": 145.0,
+      "correct": true
+    },
+    "SYN0045": {
+      "seconds": 160.1,
+      "correct": true
+    },
+    "SYN0048": {
+      "seconds": 114.4,
+      "correct": true
+    },
+    "SYN0052": {
+      "seconds": 186.7,
+      "correct": true
+    }
+  }
+}

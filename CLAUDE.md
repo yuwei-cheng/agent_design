@@ -13,6 +13,21 @@ kickoff brief (competition execution protocol is priority #0; deferred-rule revi
 with the methodology contract and the map of every asset from campaigns 1-3.
 `output/campaign3/CAMPAIGN3_REPORT.md` has the full campaign-3 evidence; campaign-2 and campaign-1
 history live in `output/campaign2/CAMPAIGN2_REPORT.md` and `HILLCLIMBING.md`.
+**Campaign-4 kit-bound plan + competition findings: `output/campaign4/CAMPAIGN4_KIT_PLAN.md`.**
+
+## Competition (officeqa-cup-kit-v0.1.5)
+
+The cup kit at `officeqa-cup-kit-v0.1.5/` mimics competition day: rounds of 15 questions with
+fixed windows (README: 900s), late submissions rejected, 3 resubmit tokens per round, **immediate
+correct/wrong feedback in the submit response** (the repair loop in `reference_agent.py` exploits
+this). Run path: `reference_agent.py` → per-question subprocess `agent/run_question.py` →
+`Agent(competition_mode=True, deadline_ts=…)` (deadline pacing: warning at 300s left, critical at
+180s; retrieval is budget-clamped to end before the critical window; partial subagent findings are
+salvaged on timeout; `run_question.py` has a hard salvage timer at deadline−35s).
+Kit scorer differences vs the parent `reward.py` are audited (399 historical scorings, zero
+breaks) — our standard formatting is kit-compliant. Practice-server quirks: tokens never decrement
+(aliasing bug in its no_op check — the runner does local token accounting instead), rounds only
+start after the first WS connect, no rate limiting (live has it).
 
 ## Before doing anything
 
@@ -57,9 +72,12 @@ bash scripts/analyze_full_run.sh <run_name> output/campaign4
   Bootstrap installs it; without it nothing runs.
 - `agent/run.py` expects `officeqa_pro.csv` and the corpus at the repo PARENT directory,
   not inside `agent_design/`.
-- Scoring quirks in `reward.py`: `-$156.11` parses as +156.11 (keep `$` out of FINAL_ANSWER —
-  prompts already enforce this), and GT lists like `[44.00,231.52]` (no space) break the
-  thousands-separator regex (UID0120 is unfixable from the agent side).
+- Scoring quirks in the parent `reward.py`: `-$156.11` parses as +156.11 (keep `$` out of
+  FINAL_ANSWER — prompts already enforce this; the KIT scorer fixed this quirk). GT lists like
+  `[44.00,231.52]` (no space) break the thousands-separator regex on BOTH scorers — but the
+  breakage is symmetric, so a byte-identical no-space submission scores 1.0 (UID0120 IS fixable —
+  the cup runner's list-format repair handles it; do NOT make no-space the default format, that
+  loses the 4 list questions whose GTs have spaces).
 - **Raw `anthropic` SDK auth**: ensure valid Anthropic API credentials for raw-SDK scripts
   (e.g. the citations extractor). Note: a stale `ANTHROPIC_API_KEY` env var overrides every other
   credential source — if raw-SDK calls return 401, unset it (`env -u ANTHROPIC_API_KEY ...`).
