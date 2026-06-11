@@ -1,0 +1,116 @@
+# Campaign 4 — Final Report (2026-06-11)
+
+> The single entry point for campaign 4. Detail lives in: `CAMPAIGN4_KIT_PLAN.md` (plan +
+> evidence base), `CAMPAIGN4_SESSION1_REPORT.md` (competition stack build),
+> `OVERNIGHT_REPORT.md` (parallel eval window), `compliance_audit_results.json` (rule-by-rule
+> audit), `rule_revival_results.json` + `rules_round2_results.json` (adversarial rule
+> pipelines), `KIT_BUG_REPORT.md` (operator bug report, internal use).
+
+## Headline numbers
+
+| Metric | Campaign-3 close | **Campaign-4 close** |
+|---|---|---|
+| Best full run (default opus-4-8 config) | 101/133 | **102/133** |
+| Best full run (claude-fable-5, effort=high) | — | **103/133 (77.4%) — project best** |
+| Run-to-run agreement | 84% | **92% (opus) / 98% (fable, non-target qs)** |
+| Both-runs-correct floor | 93 | **96** |
+| Held-out real set (30q, ×3) | 27/30 (single run) | mean **25.3**, floor 23 — statistically unchanged, zero rule regressions |
+| Sealed synthetic (17q) | 17/17 | **17/17** |
+| Full competition simulation (9 rounds × 900s) | — | **100/133, zero late submissions, zero failures** (opus) |
+| Cup-stack validation (fable) | — | **15/15** with 7 min window to spare |
+| Questions >900s unpaced (window-risk class) | ~12-16 | **4-6 on fable-high** |
+
+Rules: **10 flippers/deterministic-wrongs hardened** across two adversarially verified
+rounds (UID0214, UID0113, UID0093; UID0244, UID0019, UID0237, UID0012, UID0005, UID0219,
+UID0018) — every target 3/3 or 5/5 with the rule cited in-trace, every control miss
+trace-cleared as rule-free.
+
+A second, fable-model 9-round rehearsal is in flight (5/9 rounds: 66/75 = 88% at the time
+of writing); its result appends below when complete.
+
+## Competition-day configuration (the deliverable)
+
+```bash
+cd officeqa-cup-kit-v0.1.5
+export CUP_BASE_URL=...            # from operators
+export CUP_TEAM_TOKEN=...          # from operators
+export OFFICEQA_MODEL=claude-fable-5     # recommended (see model decision)
+export OFFICEQA_EFFORT=high
+python3 reference_agent.py
+```
+
+Optional knobs (defaults are correct per current knowledge):
+- `OFFICEQA_REPAIR_MODE` auto|always|never — auto self-detects whether live in-round
+  verdicts are trustworthy; set explicitly if the operators clarify scoring behavior.
+- `OFFICEQA_TOTAL_ROUNDS` (default 6, organizer-confirmed) and
+  `OFFICEQA_TOKENS_PER_ROUND` (default: ≤1/round, uncapped final round).
+- `OFFICEQA_TRACE_DIR` for traces; `OFFICEQA_REPAIR_WINDOW_SECONDS` (330).
+
+**Pre-day checklist**: `python3 scripts/bootstrap_env.py` · verify `claude` CLI auth ·
+do NOT manually dashboard-submit while the agent runs (supersede risk; or set
+`OFFICEQA_REPAIR_MODE=never`).
+
+## Organizer-confirmed rules (Slack, 2026-06)
+
+1. **Resubmits: 3 for the WHOLE competition** (practice server's per-round reset is a
+   tester-kit convenience). Runner keeps a competition-wide pool, ≤1 spend/round,
+   uncapped in the final round. This caps realistic repair upside at ~+1 to +1.5.
+2. **6 rounds** × 15 questions × 900s windows (= the README; `real_questions.json`'s 9
+   rounds is just the benchmark packaged for practice).
+
+Still unconfirmed (ask if the chance arises): live in-round verdict honesty (drives
+repair value), `/v1/submit` rate-limit parameters, warmup/challenge round existence and
+whether they count (if warmups exist: never spend a token there —
+`OFFICEQA_TOKENS_PER_ROUND=0` for that round would need operator timing, or just rely on
+the ≤1/round cap).
+
+## The model decision
+
+claude-fable-5 at effort=high vs the opus-4-8 max default: equal-or-better accuracy
+(102/103 vs 101/102), far better window profile (p90 727-748s vs 930s; 4-6 questions
+>900s vs 12-16), 98% run agreement, zero errors/refusals in ~460 question-runs, 15/15
+through the cup stack. Cost ~3× per question — irrelevant for one competition day.
+Effort=max was eliminated (slower AND less accurate — overthinking); effort=low is the
+emergency fallback (14/15 probe, every question under 9 minutes).
+
+## What was built (component view)
+
+1. **Competition runner** (`reference_agent.py` rewrite + `agent/run_question.py`):
+   submit-then-repair with verdict-trust gating, competition-wide token budget,
+   restart rehydration from `/v1/team/status`, tolerant WS event handling, transport
+   retries with pending-submission recovery, salvage timer, credential seeding +
+   auth-failure retries, submission hygiene (single-line FINAL_ANSWER extraction
+   robust to stray tags, never-empty source_docs, non-whitespace reasoning padding,
+   thousands-separator-aware list-format repair).
+2. **Deadline pacing** (`agent/agent.py`, competition_mode-gated, dormant in evals):
+   retrieval budgets end before the critical finalization window, sub-45s dispatches
+   refused, partial subagent findings salvaged on timeout, PDF tools gated at critical.
+3. **Nine arbitration rules** through the adversarial pipeline (draft → break-finder →
+   fix-verifier → judge → ×3/×5 repeats gating with trace-citation verification).
+4. **Compliance audit**: 84 kit rules verified compliant; 6 blockers + 12 should-fixes
+   found by a 57-agent adversarial audit and fixed (all in the live-vs-practice
+   divergence class).
+
+## Closed questions
+
+- Citations extractor: **do-not-build** (all 10 remaining survey targets are
+  arbitration/interpretation failures, not extraction; ~0 expected gain vs real
+  regression surface).
+- 2-run agreement protocol at competition time: impossible under round windows;
+  replaced by single-pass + repair. Remains the eval instrument.
+- Practice-server bugs (token aliasing, hardcoded tokens_remaining=0, `?token=` WS
+  auth): documented in `KIT_BUG_REPORT.md`; runner is immune to all three.
+
+## Watch list (carried into competition)
+
+UID0203 (flipper, mechanism unmined — was mis-bundled in round 2), UID0101 (drift,
+-292.57 scaling miss), UID0244 (precision tail, 5/6 with rule), UID0121/UID0130
+(chart/GT-boundary), UID0194 (deterministic-wrong, interpretation), UID0182 (single
+fable flip). Unseen-set flippers: UID0038/0082/0091/0127 (convention variance —
+exactly the repair loop's target class).
+
+## Campaign cost
+
+Evals ~$4,100 (probe + 2 opus confirms + 2 fable fulls + 2 rehearsals + cup rounds +
+gating + unseen ×4) · workflow tokens ~10M across understanding, two rule pipelines,
+offline analysis, and the compliance audit.
