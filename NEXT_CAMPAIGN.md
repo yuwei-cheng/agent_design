@@ -4,6 +4,18 @@
 > Read this fully, then dive into referenced docs as needed. Everything referenced is committed
 > in this repo.
 
+> **2026-06-11 UPDATE — campaign 4 is underway on branch `ali/campaign4-kit`; read
+> `output/campaign4/CAMPAIGN4_KIT_PLAN.md` after this file.** The cup kit
+> (`officeqa-cup-kit-v0.1.5/`) arrived and changed the picture: the competition runs in
+> 15-question rounds with ~15-minute windows, so §3 Priority 0's two-full-runs-plus-tie-break
+> protocol is IMPOSSIBLE at competition time (it remains the eval instrument). It is replaced
+> by single-pass + submit-then-repair (the kit returns correct/wrong per submission immediately,
+> 3 resubmit tokens per round — see the rewritten kit `reference_agent.py`). Of §3 Priority 1,
+> three rules landed adversarially verified (R-SCOPE sibling-panel amendment, R-PCTSCALE bundle,
+> UID0093 table-family entry — UID0214 and UID0113 are now deterministic-correct 3/3) and the
+> UID0036 sweep amendment was killed by trace evidence. The UID0120 "unfixable" note in §2 is
+> WRONG — see CLAUDE.md.
+
 ## 1. Where we are
 
 | Metric | Value |

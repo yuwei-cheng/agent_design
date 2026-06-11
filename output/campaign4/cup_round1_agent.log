@@ -1,0 +1,59 @@
+2026-06-11 05:19:11,629 INFO httpx: HTTP Request: GET http://127.0.0.1:8811/v1/round/current "HTTP/1.1 200 OK"
+2026-06-11 05:23:03,112 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:23:03,113 INFO __main__: [first-pass] UID0017: CORRECT (tokens_remaining=3)
+2026-06-11 05:23:03,113 INFO __main__: scored UID0017: correct (1.0 pts)
+2026-06-11 05:23:47,903 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:23:47,903 INFO __main__: [first-pass] UID0003: CORRECT (tokens_remaining=3)
+2026-06-11 05:23:47,903 INFO __main__: scored UID0003: correct (1.0 pts)
+2026-06-11 05:24:40,742 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:24:40,742 INFO __main__: [first-pass] UID0009: CORRECT (tokens_remaining=3)
+2026-06-11 05:24:40,742 INFO __main__: scored UID0009: correct (1.0 pts)
+2026-06-11 05:24:48,852 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:24:48,852 INFO __main__: [first-pass] UID0005: wrong (tokens_remaining=3)
+2026-06-11 05:24:48,852 INFO __main__: scored UID0005: wrong (0.0 pts)
+2026-06-11 05:24:56,236 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:24:56,236 INFO __main__: [first-pass] UID0015: wrong (tokens_remaining=3)
+2026-06-11 05:24:56,236 INFO __main__: scored UID0015: wrong (0.0 pts)
+2026-06-11 05:25:20,760 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:25:20,760 INFO __main__: [first-pass] UID0004: wrong (tokens_remaining=3)
+2026-06-11 05:25:20,761 INFO __main__: scored UID0004: wrong (0.0 pts)
+2026-06-11 05:25:48,301 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:25:48,302 INFO __main__: [first-pass] UID0012: CORRECT (tokens_remaining=3)
+2026-06-11 05:25:48,302 INFO __main__: scored UID0012: correct (1.0 pts)
+2026-06-11 05:25:59,177 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:25:59,177 INFO __main__: [first-pass] UID0001: CORRECT (tokens_remaining=3)
+2026-06-11 05:25:59,177 INFO __main__: scored UID0001: correct (1.0 pts)
+2026-06-11 05:26:27,451 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:26:27,451 INFO __main__: [first-pass] UID0025: CORRECT (tokens_remaining=3)
+2026-06-11 05:26:27,451 INFO __main__: scored UID0025: correct (1.0 pts)
+2026-06-11 05:27:16,525 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:27:16,525 INFO __main__: [first-pass] UID0010: CORRECT (tokens_remaining=3)
+2026-06-11 05:27:16,525 INFO __main__: scored UID0010: correct (1.0 pts)
+2026-06-11 05:27:38,841 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:27:38,841 INFO __main__: [first-pass] UID0022: CORRECT (tokens_remaining=3)
+2026-06-11 05:27:38,841 INFO __main__: scored UID0022: correct (1.0 pts)
+2026-06-11 05:28:05,426 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:28:05,426 INFO __main__: scored UID0007: correct (1.0 pts)
+2026-06-11 05:28:05,426 INFO __main__: [first-pass] UID0007: CORRECT (tokens_remaining=3)
+2026-06-11 05:28:42,359 INFO __main__: round 1: yielding to repair phase with 3 first-pass questions still in flight
+2026-06-11 05:28:42,359 INFO __main__: repair(re-solve) UID0005 starting (remaining 330s)
+2026-06-11 05:28:42,360 INFO __main__: repair(re-solve) UID0015 starting (remaining 330s)
+2026-06-11 05:28:42,361 INFO __main__: repair(re-solve) UID0004 starting (remaining 330s)
+2026-06-11 05:30:15,944 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:30:15,944 INFO __main__: [first-pass] UID0013: CORRECT (tokens_remaining=3)
+2026-06-11 05:30:15,945 INFO __main__: scored UID0013: correct (1.0 pts)
+2026-06-11 05:30:34,157 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:30:34,158 INFO __main__: [first-pass] UID0018: CORRECT (tokens_remaining=3)
+2026-06-11 05:30:34,158 INFO __main__: scored UID0018: correct (1.0 pts)
+2026-06-11 05:30:59,895 INFO __main__: repair(re-solve) UID0015 reproduced the same answer; not resubmitting
+2026-06-11 05:32:42,662 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:32:42,663 INFO __main__: [repair-resolve] UID0005: wrong (tokens_remaining=3, no_op)
+2026-06-11 05:32:42,663 INFO __main__: scored UID0005: wrong (0.0 pts)
+2026-06-11 05:33:25,798 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:33:25,798 INFO __main__: [first-pass] UID0019: wrong (tokens_remaining=3)
+2026-06-11 05:33:25,798 INFO __main__: scored UID0019: wrong (0.0 pts)
+2026-06-11 05:33:46,553 INFO httpx: HTTP Request: POST http://127.0.0.1:8811/v1/submit "HTTP/1.1 200 OK"
+2026-06-11 05:33:46,553 INFO __main__: [repair-resolve] UID0004: wrong (tokens_remaining=3, no_op)
+2026-06-11 05:33:46,553 INFO __main__: scored UID0004: wrong (0.0 pts)
+2026-06-11 05:33:46,553 INFO __main__: round 1 summary: 11/15 correct, tokens_left=1
+2026-06-11 05:34:12,355 INFO __main__: round 1 is RoundStatus.CLOSED; cancelling unfinished work
