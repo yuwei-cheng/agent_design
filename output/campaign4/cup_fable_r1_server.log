@@ -1,0 +1,40 @@
+[..] HTTP serving on http://127.0.0.1:8831
+[..] waiting for first WS connect before starting round 1
+[OK] WS connected: team=team_fableval
+[..] round 1 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableval  question=UID0009  reasoning=2218 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0012  reasoning=2037 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0019  reasoning=2430 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0015  reasoning=2458 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0022  reasoning=1952 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0001  reasoning=1730 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0003  reasoning=2818 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0025  reasoning=2021 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0017  reasoning=2778 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0004  reasoning=2426 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0018  reasoning=2687 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0005  reasoning=2337 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0007  reasoning=2434 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0010  reasoning=1871 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableval  question=UID0013  reasoning=2343 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 1 closes in 238s (use --round-seconds to change practice round length)
+[..] round 1 closes in 10s — use --round-seconds to change practice round length
+[..] round 1 → CLOSED
+[..] round 1 → RESULTS
+[OK] practice cycle 1 complete; exiting (--once)
+[..] WS disconnected: team=team_fableval

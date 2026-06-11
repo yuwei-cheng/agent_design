@@ -101,6 +101,29 @@ UID0203 (flipper, mechanism unmined), UID0101 (drift, -292.57 scaling miss), UID
 (precision tail), UID0121/UID0130 (chart/GT-boundary), UID0194 (deterministic-wrong,
 interpretation).
 
+## Morning session addendum (user-approved runs)
+
+- **Fable-high run 2 (final 9-rule set): 103/133 — new all-time best.** Agreement vs its
+  run 1 on the 125 non-rule-target questions: **98%** (opus: 92%; campaign-3: 84%). All
+  seven round-2 rule targets correct on Fable — the rules transfer across models.
+- **Fable cup-validation round: 15/15**, all first-pass, zero repairs, all submissions in
+  by T+477s of the 900s window. Competition limits check: every constraint met with margin
+  (payloads accepted, tokens unspent, zero errors/refusals across ~326 Fable question-runs).
+- **Held-out generalization with all nine rules**: sealed synthetic **17/17** (no change);
+  unseen real **24/30** vs 27/30 at campaign-3 HEAD — all three losses trace-verified
+  rule-free (zero citations of any new rule; miss shapes are rounding/sign/unit-scale
+  flips, the standard convention-variance classes). No rule-caused regression on unseen
+  data. Optional: ×3 repeats (~$210) to tighten the point estimate.
+- **Kit bug provenance (git history)**: `cup_kit/` was modified by exactly one commit
+  ever — the team's initial import — so the three code bugs are the organizers'. The
+  missing-`tests/` item is likely OUR repo packaging (the team's pre-commit .gitignore
+  excludes `tests/`); the report now says to diff the original kit archive first.
+- **Final competition config recommendation**: `OFFICEQA_MODEL=claude-fable-5`,
+  `OFFICEQA_EFFORT=high`, pacing thresholds unchanged (tuned on opus's slower turns →
+  conservative for Fable). Optional belt-and-braces: full 9-round Fable rehearsal (~$950).
+- Harness footgun fixed in docs: zsh does not word-split unquoted `$VARS`, and `run.py`
+  exits 0 with "Done. 0/0 correct" when `--uids` matches nothing.
+
 ## Spend ledger (window)
 
 Probe $387 · confirm r1 $310 · Fable-high full $875 · gating A ~$95 · controls B ~$100 ·
