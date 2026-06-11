@@ -1,0 +1,343 @@
+[..] HTTP serving on http://127.0.0.1:8830
+[..] waiting for first WS connect before starting round 1
+[OK] WS connected: team=team_rehearsa
+[..] round 1 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0019  reasoning=2211 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0012  reasoning=2210 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0003  reasoning=3242 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0017  reasoning=3509 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0009  reasoning=3007 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0025  reasoning=2262 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0005  reasoning=2844 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0015  reasoning=2272 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0001  reasoning=3191 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0022  reasoning=2810 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0013  reasoning=2596 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0007  reasoning=2321 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0004  reasoning=2623 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0018  reasoning=2314 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0010  reasoning=2013 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 1 closes in 121s (use --round-seconds to change practice round length)
+[..] round 1 closes in 10s — use --round-seconds to change practice round length
+[..] round 1 → CLOSED
+[..] round 1 → RESULTS
+[..] round 2 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0032  reasoning=2534 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0031  reasoning=2249 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0037  reasoning=2428 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0053  reasoning=2438 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0035  reasoning=2561 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0044  reasoning=2656 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0050  reasoning=2457 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0042  reasoning=3057 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0029  reasoning=2810 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0028  reasoning=3079 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0027  reasoning=2169 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0049  reasoning=2517 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0030  reasoning=2328 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0039  reasoning=2516 chars  source_docs=3
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0036  reasoning=2977 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 2 closes in 196s (use --round-seconds to change practice round length)
+[..] round 2 closes in 10s — use --round-seconds to change practice round length
+[..] round 2 → CLOSED
+[..] round 2 → RESULTS
+[..] round 3 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0085  reasoning=3649 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0065  reasoning=3202 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0055  reasoning=2995 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0069  reasoning=2767 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0059  reasoning=2788 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0083  reasoning=1986 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0062  reasoning=3577 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0077  reasoning=2086 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0057  reasoning=2806 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0084  reasoning=2627 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0073  reasoning=2338 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0056  reasoning=2913 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0058  reasoning=2407 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0071  reasoning=1913 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0068  reasoning=2140 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 3 closes in 98s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0069  reasoning=1868 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 3 closes in 97s (use --round-seconds to change practice round length)
+[..] round 3 closes in 10s — use --round-seconds to change practice round length
+[..] round 3 → CLOSED
+[..] round 3 → RESULTS
+[..] round 4 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0086  reasoning=2635 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0097  reasoning=3048 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0093  reasoning=2541 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0094  reasoning=2586 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0108  reasoning=1945 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0113  reasoning=2125 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0102  reasoning=2324 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0103  reasoning=2188 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0112  reasoning=2036 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0101  reasoning=2361 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0111  reasoning=2415 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0109  reasoning=2573 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0100  reasoning=2359 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0110  reasoning=2509 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0096  reasoning=1221 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 4 closes in 119s (use --round-seconds to change practice round length)
+[..] round 4 closes in 10s — use --round-seconds to change practice round length
+[..] round 4 → CLOSED
+[..] round 4 → RESULTS
+[..] round 5 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0136  reasoning=2887 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0130  reasoning=2591 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0123  reasoning=2578 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0133  reasoning=3482 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0120  reasoning=2221 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0134  reasoning=2360 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0122  reasoning=2546 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0124  reasoning=2118 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0117  reasoning=1170 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0140  reasoning=2538 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0121  reasoning=2764 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0135  reasoning=2166 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0147  reasoning=2543 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0114  reasoning=2359 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0118  reasoning=2339 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 5 closes in 120s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0130  reasoning=1462 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 5 closes in 86s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0120  reasoning=2164 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 5 closes in 85s (use --round-seconds to change practice round length)
+[..] round 5 closes in 10s — use --round-seconds to change practice round length
+[..] round 5 → CLOSED
+[..] round 5 → RESULTS
+[..] round 6 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0175  reasoning=2587 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0169  reasoning=2729 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0170  reasoning=2653 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0155  reasoning=2656 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0173  reasoning=3657 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0161  reasoning=2619 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0174  reasoning=3023 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0168  reasoning=2862 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0177  reasoning=2461 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0172  reasoning=2753 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0154  reasoning=2353 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0148  reasoning=2837 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0150  reasoning=2236 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0165  reasoning=2703 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0175  reasoning=554 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0155  reasoning=1683 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0149  reasoning=570 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 6 closes in 137s (use --round-seconds to change practice round length)
+[..] round 6 closes in 10s — use --round-seconds to change practice round length
+[..] round 6 → CLOSED
+[..] round 6 → RESULTS
+[..] round 7 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0184  reasoning=2397 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0187  reasoning=2771 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0190  reasoning=3196 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0204  reasoning=2004 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0196  reasoning=2492 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0194  reasoning=2858 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0195  reasoning=2417 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0180  reasoning=2724 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0201  reasoning=3067 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0183  reasoning=3092 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0182  reasoning=2822 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0180  reasoning=2724 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0179  reasoning=2341 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0193  reasoning=2480 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0204  reasoning=1939 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0203  reasoning=2770 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0188  reasoning=2158 chars  source_docs=3
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 7 closes in 162s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0194  reasoning=2505 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 7 closes in 90s (use --round-seconds to change practice round length)
+[..] round 7 closes in 10s — use --round-seconds to change practice round length
+[..] round 7 → CLOSED
+[..] round 7 → RESULTS
+[..] round 8 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0207  reasoning=2605 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0218  reasoning=2142 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0214  reasoning=2369 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0213  reasoning=3239 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0221  reasoning=3002 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0220  reasoning=2602 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0212  reasoning=3086 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0223  reasoning=2602 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0219  reasoning=2830 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0215  reasoning=2553 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0211  reasoning=2613 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0224  reasoning=3199 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0222  reasoning=2857 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0205  reasoning=2920 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0216  reasoning=1981 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 8 closes in 73s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0223  reasoning=1671 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 8 closes in 50s (use --round-seconds to change practice round length)
+[..] round 8 closes in 10s — use --round-seconds to change practice round length
+[..] round 8 → CLOSED
+[..] round 8 → RESULTS
+[..] round 9 starts: 13 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_rehearsa  question=UID0226  reasoning=2895 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0233  reasoning=2111 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0228  reasoning=2285 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0237  reasoning=2444 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0243  reasoning=1872 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0230  reasoning=2844 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0245  reasoning=3080 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0238  reasoning=3621 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0227  reasoning=3130 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0225  reasoning=2568 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0246  reasoning=2968 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0238  reasoning=3621 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0227  reasoning=3130 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0244  reasoning=2491 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_rehearsa  question=UID0240  reasoning=2700 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 13 questions answered; round 9 closes in 126s (use --round-seconds to change practice round length)
+[..] round 9 closes in 10s — use --round-seconds to change practice round length
+[..] round 9 → CLOSED
+[..] round 9 → RESULTS
+[OK] practice cycle 1 complete; exiting (--once)
+[..] WS disconnected: team=team_rehearsa

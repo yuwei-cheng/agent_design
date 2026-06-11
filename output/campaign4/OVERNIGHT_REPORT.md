@@ -77,10 +77,23 @@ the free first submission for the repair phase). Verified by stub round-trip.
 - **Corpus defect found**: 2016_06 FCP-II-1 yen weekly rows are corrupted in the parsed
   corpus (duplicate Oct-2015 block); the FX rule carries an escape hatch for it.
 
-## In progress at report time
+## Dress rehearsal: COMPLETE — competition-ready
 
-- **9-round dress rehearsal** (all 133 questions, 900s windows, full cup stack with auth
-  fixes + repair loop + final rules): launched, ~2.4h wall. Results will be appended below.
+All 133 questions through the full cup stack, nine 900s rounds, 15-way concurrency,
+final rule set, auth fixes, repair loop:
+
+- **100/133 (75.2%) under full competition constraints** — within noise of the
+  unconstrained confirmation runs (101/102). The window cost is essentially gone.
+- **Zero late rejections** — every submission landed inside its window.
+- **Zero auth/error failures across all nine rounds** (the practice round had 3 in one
+  round before the fixes).
+- **Repair loop earned +4**: 11 repairs submitted, 4 converted to CORRECT. Raw first-pass
+  was ~96; repairs closed the gap to 100. Token budgeting held (one round spent all 3,
+  most had spares).
+- Round-by-round: 14,12,10,12,9,11,11,13 of 15; 8 of 13.
+
+The system is competition-ready on the default opus config. Fable-high would start from
+the same stack with a strictly better latency margin.
 
 ## Watch list (carried forward)
 
