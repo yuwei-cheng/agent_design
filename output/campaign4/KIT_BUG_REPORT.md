@@ -284,14 +284,21 @@ ERROR: file or directory not found: tests/
 
 ### Details
 
-- `tests/` is listed in the kit's own `.gitignore` (line 4), so the directory is
-  absent from the distributed checkout — yet the README both prescribes running it
+> **PROVENANCE CAVEAT — verify against the original kit archive before reporting this
+> one.** The `.gitignore` in our checkout was extended on our side before the first
+> commit (it lists our local scripts and a timestamped `test_runs/` dir), and `tests/`
+> sits in that same edit. It is likely the distributed kit DID ship `tests/` and our
+> repo simply excludes it. If `diff -r <original-kit-download> officeqa-cup-kit-v0.1.5/`
+> shows `tests/` in the archive, drop this bug from the operator report — it's our
+> packaging, not theirs. The `CONTRACT_TEST.md` absence may be the same situation.
+
+- `tests/` is absent from our checkout while the README both prescribes running it
   (line 19) and lists it in the "What's in this kit" tree (line 177:
   `└── tests/  # what 'python -m pytest tests/' runs`). A `pytest.ini` ships at the
-  kit root, reinforcing the impression that tests should exist.
-- Similarly, `cup_kit/protocol.py` (line 17) says "If you're editing the kit and the
-  contract test fails, follow ``CONTRACT_TEST.md`` at the kit root" — there is no
-  `CONTRACT_TEST.md` in the distribution.
+  kit root.
+- `cup_kit/protocol.py` (line 17) says "If you're editing the kit and the
+  contract test fails, follow ``CONTRACT_TEST.md`` at the kit root" — no
+  `CONTRACT_TEST.md` in our checkout.
 
 ### Impact
 
