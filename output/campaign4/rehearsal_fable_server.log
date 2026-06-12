@@ -1,0 +1,358 @@
+[..] HTTP serving on http://127.0.0.1:8845
+[..] waiting for first WS connect before starting round 1
+[OK] WS connected: team=team_fableful
+[..] round 1 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0019  reasoning=2653 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0012  reasoning=1865 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0001  reasoning=1914 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0015  reasoning=2302 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0009  reasoning=2247 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0005  reasoning=3288 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0017  reasoning=2307 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0003  reasoning=2284 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0022  reasoning=1984 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0025  reasoning=2244 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0004  reasoning=2761 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0018  reasoning=2575 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0013  reasoning=2788 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0010  reasoning=1734 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0007  reasoning=2537 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 1 closes in 302s (use --round-seconds to change practice round length)
+[..] round 1 closes in 10s — use --round-seconds to change practice round length
+[..] round 1 → CLOSED
+[..] round 1 → RESULTS
+[..] round 2 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0027  reasoning=1938 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0035  reasoning=1980 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0053  reasoning=2317 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0037  reasoning=1594 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0032  reasoning=1609 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0050  reasoning=1900 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0029  reasoning=1867 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0039  reasoning=2406 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0044  reasoning=1835 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0042  reasoning=2345 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0031  reasoning=1455 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0030  reasoning=3294 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0049  reasoning=2677 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0036  reasoning=2150 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0028  reasoning=1576 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 2 closes in 196s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0049  reasoning=2210 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 2 closes in 111s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0030  reasoning=100 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 2 closes in 108s (use --round-seconds to change practice round length)
+[..] round 2 closes in 10s — use --round-seconds to change practice round length
+[..] round 2 → CLOSED
+[..] round 2 → RESULTS
+[..] round 3 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0065  reasoning=1923 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0085  reasoning=2152 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0068  reasoning=1737 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0062  reasoning=2528 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0055  reasoning=2460 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0058  reasoning=2852 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0083  reasoning=2234 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0069  reasoning=2517 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0084  reasoning=2713 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0073  reasoning=2352 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0059  reasoning=2648 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0057  reasoning=2506 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0071  reasoning=1887 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0077  reasoning=2119 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0056  reasoning=2136 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 3 closes in 237s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0069  reasoning=1980 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 3 closes in 157s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0073  reasoning=100 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 3 closes in 151s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0062  reasoning=1810 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 3 closes in 140s (use --round-seconds to change practice round length)
+[..] round 3 closes in 10s — use --round-seconds to change practice round length
+[..] round 3 → CLOSED
+[..] round 3 → RESULTS
+[..] round 4 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0112  reasoning=1786 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0093  reasoning=2110 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0086  reasoning=2152 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0097  reasoning=2001 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0094  reasoning=1920 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0103  reasoning=2324 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0111  reasoning=2492 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0101  reasoning=2821 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0102  reasoning=2028 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0109  reasoning=2074 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0113  reasoning=1780 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0100  reasoning=2785 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0096  reasoning=2375 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0108  reasoning=1937 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0110  reasoning=2118 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 4 closes in 233s (use --round-seconds to change practice round length)
+[..] round 4 closes in 10s — use --round-seconds to change practice round length
+[..] round 4 → CLOSED
+[..] round 4 → RESULTS
+[..] round 5 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0136  reasoning=2415 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0120  reasoning=2864 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0123  reasoning=1744 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0134  reasoning=2408 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0121  reasoning=2187 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0133  reasoning=2060 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0124  reasoning=2435 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0117  reasoning=2794 chars  source_docs=5
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0130  reasoning=2233 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0140  reasoning=2307 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0122  reasoning=2682 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0147  reasoning=2135 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0135  reasoning=2755 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0114  reasoning=2347 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0120  reasoning=1294 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0118  reasoning=1916 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 5 closes in 64s (use --round-seconds to change practice round length)
+[..] round 5 closes in 10s — use --round-seconds to change practice round length
+[..] round 5 → CLOSED
+[..] round 5 → RESULTS
+[..] round 6 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0170  reasoning=1985 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0154  reasoning=2076 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0173  reasoning=2091 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0169  reasoning=1586 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0165  reasoning=2451 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0168  reasoning=2385 chars  source_docs=4
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0177  reasoning=2319 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0155  reasoning=2337 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0148  reasoning=2302 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0149  reasoning=2315 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0161  reasoning=2198 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0175  reasoning=2303 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0174  reasoning=2046 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0172  reasoning=2886 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0150  reasoning=2913 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 6 closes in 369s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0155  reasoning=1616 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] all 15 questions answered; round 6 closes in 220s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0154  reasoning=100 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 6 closes in 140s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0165  reasoning=100 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 6 closes in 125s (use --round-seconds to change practice round length)
+[..] round 6 closes in 10s — use --round-seconds to change practice round length
+[..] round 6 → CLOSED
+[..] round 6 → RESULTS
+[..] round 7 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0204  reasoning=1894 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0184  reasoning=2025 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0187  reasoning=1802 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0183  reasoning=2435 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0180  reasoning=2191 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0201  reasoning=1879 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0190  reasoning=2120 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0182  reasoning=2696 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0194  reasoning=2257 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0195  reasoning=2288 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0196  reasoning=2173 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0193  reasoning=3302 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0179  reasoning=2454 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0204  reasoning=1306 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0203  reasoning=2313 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0188  reasoning=2102 chars  source_docs=3
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 7 closes in 195s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0193  reasoning=2123 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 7 closes in 113s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0194  reasoning=1975 chars  source_docs=3
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 7 closes in 77s (use --round-seconds to change practice round length)
+[..] round 7 closes in 10s — use --round-seconds to change practice round length
+[..] round 7 → CLOSED
+[..] round 7 → RESULTS
+[..] round 8 starts: 15 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0207  reasoning=1938 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0218  reasoning=2286 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0220  reasoning=2184 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0214  reasoning=2155 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0222  reasoning=2325 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0211  reasoning=2300 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0213  reasoning=2351 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0224  reasoning=2112 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0221  reasoning=1897 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0212  reasoning=2316 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0223  reasoning=2815 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0215  reasoning=1890 chars  source_docs=4
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0219  reasoning=2548 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0205  reasoning=2891 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0216  reasoning=100 chars  source_docs=0
+[OK] scored: wrong  points=0.0
+[OK] all 15 questions answered; round 8 closes in 168s (use --round-seconds to change practice round length)
+[..] round 8 closes in 10s — use --round-seconds to change practice round length
+[..] round 8 → CLOSED
+[..] round 8 → RESULTS
+[..] round 9 starts: 13 questions, closes in 900s (use --round-seconds to change practice round length)
+[OK] /v1/submit  team=team_fableful  question=UID0230  reasoning=2544 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0226  reasoning=2323 chars  source_docs=3
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0233  reasoning=1923 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0225  reasoning=2903 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0245  reasoning=1984 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0227  reasoning=2178 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0237  reasoning=2673 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0228  reasoning=2658 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0238  reasoning=2417 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0244  reasoning=2393 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0246  reasoning=1978 chars  source_docs=2
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0240  reasoning=3037 chars  source_docs=1
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0238  reasoning=2417 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0228  reasoning=2079 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0227  reasoning=1925 chars  source_docs=2
+[OK] scored: wrong  points=0.0
+[OK] /v1/submit  team=team_fableful  question=UID0230  reasoning=1884 chars  source_docs=1
+[OK] scored: correct  points=1.0
+[OK] /v1/submit  team=team_fableful  question=UID0243  reasoning=100 chars  source_docs=0
+[OK] scored: correct  points=1.0
+[OK] all 13 questions answered; round 9 closes in 125s (use --round-seconds to change practice round length)
+[..] round 9 closes in 10s — use --round-seconds to change practice round length
+[..] round 9 → CLOSED
+[..] round 9 → RESULTS
+[OK] practice cycle 1 complete; exiting (--once)
+[..] WS disconnected: team=team_fableful

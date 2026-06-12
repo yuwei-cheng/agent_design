@@ -16,7 +16,8 @@
 | Both-runs-correct floor | 93 | **96** |
 | Held-out real set (30q, ×3) | 27/30 (single run) | mean **25.3**, floor 23 — statistically unchanged, zero rule regressions |
 | Sealed synthetic (17q) | 17/17 | **17/17** |
-| Full competition simulation (9 rounds × 900s) | — | **100/133, zero late submissions, zero failures** (opus) |
+| Full competition simulation (9 rounds × 900s), opus | — | **100/133, zero late submissions, zero failures** |
+| Full competition simulation (9 rounds × 900s), **fable-high** | — | **111/133 (83.5%), zero late, zero failures, zero salvage firings** |
 | Cup-stack validation (fable) | — | **15/15** with 7 min window to spare |
 | Questions >900s unpaced (window-risk class) | ~12-16 | **4-6 on fable-high** |
 
@@ -25,8 +26,14 @@ rounds (UID0214, UID0113, UID0093; UID0244, UID0019, UID0237, UID0012, UID0005, 
 UID0018) — every target 3/3 or 5/5 with the rule cited in-trace, every control miss
 trace-cleared as rule-free.
 
-A second, fable-model 9-round rehearsal is in flight (5/9 rounds: 66/75 = 88% at the time
-of writing); its result appends below when complete.
+The fable-model 9-round rehearsal completed at **111/133 (83.5%)** — rounds 15,13,15,13,
+10,11,11,13 of 15 and 10 of 13 — with zero late submissions, zero auth/error failures,
+and zero salvage-timer firings (every question finished naturally inside its 900s
+window). Repairs converted 8 of 16 resubmissions (50%), though under the practice
+server's per-round token rules; adjusted to the live rules (3 tokens total, ≤1/round)
+the realistic equivalent is ~104-105/133. Note it ran one round-2 rule short of final
+HEAD (launched mid-hardening); its first-pass strength (~103) matches the final-rules
+eval runs.
 
 ## What worked, in plain terms
 
