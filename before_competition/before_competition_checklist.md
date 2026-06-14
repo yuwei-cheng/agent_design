@@ -1,4 +1,80 @@
-# `finance_terminology_dictionary.yaml` — Overfit Classification
+# Before-Competition Checklist
+
+What to review/change before the live run, especially when the organizers ship a
+**new (but "very similar") corpus** of PDFs + parsed txt.
+
+Two parts:
+1. [New-data migration](#1-new-data-migration--paths-filenames-dates) — paths, filename convention, publication cadence/dates that must be re-pointed.
+2. [Terminology dictionary cleanup](#2-terminology-dictionary-overfit-cleanup) — overfit entries that mis-fire on a new corpus.
+
+---
+
+## 1. New-data migration — paths, filenames, dates
+
+### 1a. Filesystem paths & filename convention (highest priority — fails *silently*)
+
+These resolve the corpus on disk. If the new data uses a different directory or
+filename prefix, the glob returns **nothing** and every document tool returns
+"not found" with **no error** — the agent will think the data is missing.
+
+| File:line | Current value | Change if… |
+|-----------|---------------|------------|
+| `agent/tools.py:24–28` | `TRANSFORMED_DIR = parents[2]/"treasury_bulletins_parsed"/"transformed"` | parsed-txt folder name/location differs |
+| `agent/tools.py:30` | `PDF_DIR = parents[2]/"treasury_bulletin_pdfs"` | PDF folder name/location differs |
+| `agent/tools.py:127` | `glob("treasury_bulletin_*.txt")` | **filename prefix differs** — without this fix `_all_files` is empty and `list_documents`/`search`/`read` all silently fail |
+| `agent/tools.py:291–293` | `_resolve_pdf_path`: pdf stem == txt stem (`{stem}.pdf`) | the PDF and txt for the same issue don't share a stem |
+| `agent/tools.py:428–431` | `_year_of`: `re.search(r"_(\d{4})_", filename)` | year is not encoded as `_YYYY_` in the filename → year-range filtering breaks |
+
+> **Most robust fix:** make the prefix/dir configurable (env var or config) and
+> change the glob to `*.txt`. Then `_year_of` can fall back to "first 4-digit run
+> in the name."
+
+### 1b. Publication cadence & date windows (drives the planner to build filenames)
+
+`candidate_bulletins` are **constructed by the planner LLM from these rules**, then
+searched verbatim (`agent.py:1118`). If the new corpus has a different cadence,
+date span, or fiscal calendar, the planner fabricates filenames that don't exist
+→ 0 search hits even though the files are on disk.
+
+| File:line | Hardcoded assumption |
+|-----------|----------------------|
+| `agent/agent.py:147` | tool desc: "Publishing schedule: monthly 1939–1982; quarterly (03/06/09/12) from 1983." |
+| `agent/skills/system_prompt.md:4` | filename format `treasury_bulletin_YYYY_MM.txt` |
+| `agent/skills/system_prompt.md:43–45` | monthly 1939–1982 / quarterly 1983–present |
+| `agent/skills/system_prompt.md:71–83` | cadence rules, the **1983 monthly→quarterly crossover**, forward-window candidate tables, **fiscal-year end dates (Sep 30 post-1976 / Jun 30 pre-1976)** |
+| `agent/skills/system_prompt.md:65–66`, `220–221` | **two-year forward revision window** (data ending year Y → include editions through ~`(Y+2)`) |
+
+> **Most robust fix:** have the planner call `list_documents` first and pick
+> candidates from the **actually available** filenames, instead of constructing
+> names from cadence rules. Demote the cadence/fiscal rules to hints.
+
+### 1c. Corpus span & citation strings (cosmetic — affects wording / source_docs, not score-critical)
+
+| File:line | Current value | Note |
+|-----------|---------------|------|
+| `agent/tools.py:7` | docstring "span 1939–2025" | update span |
+| `reference_agent.py:118` | `_BULLETIN_RE = treasury_bulletin_\d{4}_\d{2}` | citation extraction from transcript; update prefix |
+| `reference_agent.py:305` | prose regex "treasury bulletin \<Month\> \<Year\>" | prose-citation fallback |
+| `reference_agent.py:311` | default `"U.S. Treasury Bulletin corpus (1939-2025)"` | default source_docs string |
+
+### 1d. NOT a concern (verified)
+
+- `datetime.now()` at `agent/agent.py:583,600,1422,1435` and `agent/tools.py:494`
+  is **only log/trace timestamps** — no answer logic depends on the current date.
+- `_year_of` regex `_(\d{4})_` is fairly general; only breaks if the year stops
+  being delimited by underscores.
+
+### 1e. Smoke test after dropping in new data
+
+- [ ] `list_documents()` returns a **non-empty** list (catches 1a prefix/path mistakes)
+- [ ] `search_document(<one known new file>, [<a keyword>])` returns hits
+- [ ] one `read_pdf_pages` / render call succeeds (catches 1a PDF-stem mismatch)
+- [ ] run 2–3 known questions end-to-end and confirm candidate filenames the
+      planner emits actually exist on disk (catches 1b cadence drift)
+
+---
+
+## 2. Terminology dictionary — overfit cleanup
 
 Source file: `campaign4/agent/finance_terminology_dictionary.yaml` (3174 lines)
 
@@ -9,9 +85,7 @@ edition-specific content will still fire on a new corpus and inject stale facts.
 
 **Totals:** 🔴 3 overfit · 🟡 5 semi-overfit · 🟢 ~100 generic entries + 10 precedence rules + confusion_pairs.
 
----
-
-## 🔴 Overfit (3)
+### 🔴 Overfit (3)
 
 Whole entry is built around one known question; aliases are generic, so on a
 new (even "similar") corpus they will mis-fire and inject wrong specifics.
@@ -23,9 +97,7 @@ new (even "similar") corpus they will mis-fire and inject wrong specifics.
 | `scope.department_total` | L2803 | Defense FY1955 = 35,532+548+0 = **36,080**, Total 64,570; editions 1956_08 / 1958_10 / 1968_01; the 1958_10 column-shift fix |
 | `transformation.exchange_rate_source_precedence` | L3044 | `treasury_bulletin_2016_06` yen blank/nan parse, swap to `_2016_09`; FX parse-artifact fix |
 
----
-
-## 🟡 Semi-overfit (5)
+### 🟡 Semi-overfit (5)
 
 Core rule is generalizable, but the entry is anchored to a TB example, concept,
 or hardcoded illustrative value. **Recommend: keep the rule, strip/gate the anchor.**
@@ -38,9 +110,7 @@ or hardcoded illustrative value. **Recommend: keep the rule, strip/gate the anch
 | `time_period.reported_per_year_series` | L2356 | "reported" qualifier → read printed one-row-per-year annual figures, don't re-sum months | FFO-1 example, "Treasury Bulletin table" phrasing (L2388) |
 | `transformation.inflation_target_base` | L2698 | CPI "for \<Period X\>" = target base period; convert each value by CPI_X / CPI_own (not a single divisor) | 1954_02 / 1941_01, sums 44,463 / 2,602, CPI 26.8 / 14.0, answers 39,482.03 / 156,197.76 (L2762–2770) |
 
----
-
-## 🟢 General (corpus-agnostic) — keep as-is
+### 🟢 General (corpus-agnostic) — keep as-is
 
 **Top-of-file rules (L21–115):** the 10 `global_precedence_rules`
 (relative_difference_overrides…, percent_change_overrides…, percentage_points_mean…,
