@@ -116,9 +116,6 @@ _REPAIR_WINDOW_SECONDS = float(os.environ.get("OFFICEQA_REPAIR_WINDOW_SECONDS", 
 _REPAIR_MIN_SECONDS = float(os.environ.get("OFFICEQA_REPAIR_MIN_SECONDS", 240))
 
 _BULLETIN_RE = re.compile(r"treasury_bulletin_\d{4}_\d{2}", re.IGNORECASE)
-# A bare comma-separated list of plain numbers (the only answer shape where an
-# alternate separator format can flip the scorer verdict).
-_NUMBER_LIST_RE = re.compile(r"^-?[\d.]+(?:\s*,\s*-?[\d.]+)+$")
 
 
 # ---------------------------------------------------------------------------
@@ -336,47 +333,6 @@ def to_agent_answer(raw: str) -> AgentAnswer:
         reasoning=_pad_reasoning(raw),
         source_docs=build_source_docs(raw),
     )
-
-
-def alternate_list_format(answer_text: str) -> str | None:
-    """For a comma-separated number-list answer, the opposite spacing variant.
-
-    GT list formatting is invisible at runtime and the scorer's thousands-comma
-    regex mangles whichever side's format mismatches — so when a list answer
-    scores wrong, resubmitting the alternate variant is a cheap repair (it
-    recovers no-space GTs like UID0120's '[44.00,231.52]').
-
-    Guards (audit findings): a single thousands-separated number ('2,602')
-    must NOT be treated as a list — every comma whose right side is a bare
-    3-digit group is a thousands separator, and "repairing" it would burn a
-    token to make a correct answer wrong. Bracketed lists ('[a, b]') ARE
-    lists — strip the brackets before testing and emit the alternate bare.
-    """
-    content = extract_final_answer(answer_text)
-    if content is None:
-        content = answer_text.strip()
-    content = content.strip()
-    if content.startswith("[") and content.endswith("]"):
-        content = content[1:-1].strip()
-    if not _NUMBER_LIST_RE.match(content):
-        return None
-    # At least one comma boundary must be a real list separator: followed by
-    # whitespace, or by a number that is not a bare 3-digit thousands group.
-    parts = [p.strip() for p in content.split(",")]
-    if len(parts) < 2:
-        return None
-    has_real_separator = (", " in content) or any(
-        not re.fullmatch(r"\d{3}", p) for p in parts[1:]
-    )
-    if not has_real_separator:
-        return None  # e.g. '2,602' / '1,234,567' — thousands separators only
-    if ", " in content:
-        alt = re.sub(r",\s+", ",", content)
-    else:
-        alt = re.sub(r",", ", ", content)
-    if alt == content:
-        return None
-    return f"<FINAL_ANSWER>{alt}</FINAL_ANSWER>"
 
 
 # ---------------------------------------------------------------------------
@@ -774,33 +730,7 @@ async def _repair_phase(
         """Spendable now, under the competition-wide pool + per-round policy."""
         return state.comp.spendable(round_num, state.tokens_spent_this_round)
 
-    # Play 1: alternate list formats (token each, no model time).
-    # Verdict-driven — requires trusted in-round scoring and an explicit
-    # correct=False (never None/unknown). Trust is re-read per item so
-    # straggler verdicts arriving mid-phase can flip the gate.
-    for qid, sub in list(state.submitted.items()):
-        if not state.verdicts_trusted():
-            break
-        if _tokens_available() <= 0 or _remaining() <= 5 or not _active(qid):
-            break
-        if sub["correct"] is not False or not sub["accepted"] or qid in state.repaired:
-            continue
-        alt = alternate_list_format(sub["answer_text"])
-        if alt is None:
-            continue
-        state.repaired.add(qid)
-        ans = AgentAnswer(
-            answer=alt,
-            reasoning=_pad_reasoning(sub["raw"] or alt),
-            source_docs=build_source_docs(sub["raw"]),
-        )
-        logger.info("repair(list-format) %s: %r -> %r", qid, sub["answer_text"], alt)
-        try:
-            await _submit_answer(cup, state, qid, ans, sub["raw"], "repair-list")
-        except (CupAPIError, httpx.HTTPError) as e:
-            logger.warning("repair-list %s submit failed: %s — continuing with other repairs", qid, e)
-
-    # Play 2: re-solve wrong/unanswered questions while time + tokens allow.
+    # Play 1: re-solve wrong/unanswered questions while time + tokens allow.
     def _repair_candidates() -> list[str]:
         cands = []
         verdicts_ok_now = state.verdicts_trusted()
