@@ -175,3 +175,27 @@ specifics (4c, 4d, 5–7), re-derive the rest after recon.**
 **delete all of §3**; (b) delete now: rule 7 (`:337–344`), 4c window (`:219–224`),
 4d (`:274–289`); (c) keep verbatim: rules 1, 3, printed-total reconciliation, FX
 block; (d) re-derive 4a/4b/5/6 after recon.
+
+---
+
+## 4. Other prompt sections — remaining overfit beyond paths/terminology/vintage
+
+Audit of `system_prompt.md` + protocol files for Treasury/OfficeQA-specific content
+not covered by §1–§3. The Phase 1→5 workflow, code-mediated extraction (Phase 4),
+verify/arbitrate/ground (Phase 4.5/4.6/4.75), and printed-figure grounding
+tie-breakers are corpus-agnostic — keep verbatim, not listed here.
+
+| File:line | Section | Overfit content | Verdict |
+|-----------|---------|-----------------|---------|
+| `system_prompt.md:48–84` | **How to identify the right bulletin** | "Treasury Bulletins are the primary source"; candidate-list tables (`Y_03/Y_06/...`); **1983 monthly→quarterly crossover**; **fiscal-year ends Sep 30 post-1976 / Jun 30 pre-1976**; 2-year forward window | 🔴 **Rewrite from recon** — this is the doc's "rewrite *How to identify the right document*"; whole classification + candidate-list machinery is TB-specific (cadence partly flagged in §1b) |
+| `system_prompt.md:799–849` | **Row/section selection by label match** | Rule *logic* is generic (parsimony, grand-total vs subtotal) — **keep**; but hardcodes TB semantics: "Money in Circulation" table, **"currency in circulation" = currency+coin total**, USCC statements, "Total money in circulation" equivalence | 🟡 **Strip embedded examples**, keep the rule logic |
+| `system_prompt.md:409` | Degeneracy/pairing example | `FFO-3 "On-budget and Off-budget Outlays by Agency"` named table | 🟡 Cosmetic — strip example |
+| `system_prompt.md:1124–1133` | Phase 4.75 grounding example | Illustrative cell values `2,602` / `3,214` in assert snippets | 🟢 Keep (generic example; swap values if desired) |
+| `system_prompt.md:1176–1203` | **Chart feature counting** | Domain-general (not wrong-fact overfit), but only relevant if the task has count-features-on-chart questions | 🟢 Keep **only if** new corpus has chart-counting questions; else delete |
+| `web_protocol.md:20–44` | Strategy for common sources | World Bank / IMF / FRED / BEA / BLS query conventions | 🟢 Keep (FX/external data in scope; these are the providers, not TB) |
+| `system_prompt.md:1251–1308` | **FINAL_ANSWER formatting rules** | Scorer-coupled (no `$`, no unit words, list comma-space, etc.) | 🟢 **Keep verbatim** — kit/scorer unchanged |
+
+**Actions:** (a) rewrite `:48–84` from the recon corpus map (cadence, fiscal calendar,
+"primary source" framing); (b) strip TB examples from `:799–849` and `:409`, keep the
+generic logic; (c) decide chart-counting (`:1176–1203`) keep/delete by whether the new
+task has chart questions; (d) leave FINAL_ANSWER rules and Phase 4.x scaffold untouched.
