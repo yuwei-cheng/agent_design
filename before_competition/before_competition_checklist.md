@@ -132,3 +132,83 @@ in the file but are still fully generic):
 - **time_period.** (L1447–1578): annual_average, annual_total, calendar_year, exclusive_date_range, fiscal_year, inclusive_date_range, monthly_value, quarter, year_over_year
 - **transformation.** (L1579–1665): box_cox_transformation, zipf_exponent, leading_digit, local_maximum, moving_average, natural_logarithm · **+ model_native_units (L2104)**
 - **value_unit.** (L1666–1796): cpi_adjustment, currency_conversion, millions/billions/thousands, nominal_dollars, percent_as_decimal, real_dollars · **+ published_rate_precision (L1950)**
+
+---
+
+## 3. Vintage policy — Treasury-Bulletin-specific revision rules (highest overfit risk in the prompt)
+
+Source: `campaign4/agent/skills/system_prompt.md:105–353` ("Vintage policy" +
+"Printed-total reconciliation and cross-edition consensus"), mirrored in
+`agent/skills/search_protocol.md:75–120` and `agent/skills/web_protocol.md:58–88`.
+
+**Why this is the most dangerous block to carry over verbatim.** Every rule below
+is calibrated to *Treasury Bulletin publishing behaviour*: monthly→quarterly
+cadence, a **spring revision cycle that completes by the June (mid-year) edition**,
+a **rolling history window**, **`p`/`r` preliminary/revised flags**, a **~2-year
+forward settlement window**, and **externally-reported survey series** (TIC,
+foreign-currency-position). On a corpus that revises/reprints on a *different*
+rhythm, these are "confident, specific, and wrong" — the exact failure mode the
+Generalization doc warns about. **Default action: keep the abstract skeleton
+(rules 1–3), DELETE the cadence-bound specifics (4c window, 4d, 5–7), and
+RE-DERIVE the revision rules from the recon pass once the new corpus's reprint
+behaviour is known.**
+
+> Discuss with mentor: does the new corpus even *have* multi-vintage reprinting
+> (same datum printed differently across editions)? If **no** → the whole §3 block
+> can be deleted, not just edited. If **yes** → recon must answer: (a) what is the
+> reprint/revision cadence, (b) is there a "settle-by" edition analogous to June,
+> (c) are there preliminary/revised flags, (d) are there externally-reported
+> survey series needing a "settled value".
+
+### 3a. Priority skeleton — 🟢 KEEP (corpus-agnostic concepts)
+
+| Rule | File:line | What it says | Verdict |
+|------|-----------|--------------|---------|
+| 1. Pinned source | `system_prompt.md:110–111` | Question names a doc/date → use that edition's printed value verbatim | **Keep** — universal |
+| 3. Question-level vintage wording | `system_prompt.md:137–140` | "as originally reported" → first print; "revised/final/latest" → latest revision | **Keep** — universal |
+| 2. Classification-scheme match (concept) | `system_prompt.md:113–135` | Distinguish *numerical correction* from *structural reclassification*; pick the edition whose classification scheme matches the question | **Keep the concept**, but the trigger phrases ("reclassified", "transferred to", "budget reclassifications") are TB-flavored — re-derive examples from new corpus |
+
+### 3b. Default = first print (rule 4) — 🟡 KEEP concept, ⚠️ specifics are TB-bound
+
+| Sub-rule | File:line | Specific rule (as written) | Verdict |
+|----------|-----------|----------------------------|---------|
+| **4. Default = first print** | `system_prompt.md:142–145` | When rules 1–3 don't apply, use the **first print**, scoped by what the computation needs | **Keep concept** (good default), but "first print" assumes you can identify the earliest covering edition — depends on cadence |
+| 4a. Contiguous span | `:146–153` | Sum/avg/regression over a consecutive range → take the **earliest single bulletin** whose table holds the FULL span, use all its printed values; don't adopt revisions from later editions | **Re-derive** — "single bulletin holds the full span" is a TB table-layout assumption |
+| 4b. Disjoint periods + endpoint-representation consistency | `:155–190` | Each endpoint from the **earliest edition that prints it in the recurring table column**; all endpoints in the SAME printed form (column, not footnote) | **Keep** representation-consistency concept; **re-derive** "recurring table column" framing |
+| 4c. Settled-value carve-out (survey data) | `:192–272` | For **externally-reported survey series** (TIC, by-country liabilities/claims, foreign-currency-position): use the **settled value**, tracked forward over a **~2-year window** (post-1983: through `(Y+2)_12`); window-edge plateau of **≥3 identical printings** = settled; multi-period comparisons track to terminal settlement | 🔴 **DELETE / re-derive** — `(Y+2)_12`, the 2-year window, `p`-flags, and the survey-series list are all TB-specific |
+| 4d. Superseded-series carve-out | `:274–289` | Publisher-constructed derived series (average-yield, indexes) recomputed under changed methodology → recomputed series supersedes first print when documented + persistent | 🔴 **DELETE / re-derive** — TB-specific derived series |
+
+### 3c. Cross-edition assembly (rules 5–7) — 🔴 DELETE / re-derive (most TB-specific)
+
+| Rule | File:line | Specific rule (as written) | Verdict |
+|------|-----------|----------------------------|---------|
+| 5. Assembly across editions | `system_prompt.md:291–316` | Only when no single bulletin covers the span: take each period from the **earliest edition that prints it**; **never** difference cumulative figures across editions; within-edition to-date reconciliation is mandatory | 🔴 Re-derive — "cumulative/to-date rows" is a TB table feature |
+| 6. Summing monthly values | `:318–321` | Sum **individual monthly rows**, not an annual summary row; source months from the earliest single bulletin containing all needed months | 🔴 Re-derive — assumes monthly rows + annual summary coexist |
+| **7. Long multi-period historical assembly (minimal vintage seams)** | `:323–353` | Partition span into blocks; **source each block from the MID-YEAR (JUNE) edition of the calendar year FOLLOWING the block's last period** — rationale: TB's spring revision cycle completes by June, later-in-year editions re-base older periods, the next December edition drops the oldest period from the rolling window. **Fallback order: June → March (same yr) → September (same yr) → December (block's last period's year, = first print).** Never mix per-period vintages across editions. | 🔴 **DELETE / re-derive** — **this is the literal "prefer the June edition" rule.** The June/March/Sept/Dec fallback chain is 100% TB calendar behaviour and will mislead on any other cadence |
+
+### 3d. Printed-total reconciliation & cross-edition consensus — 🟡 KEEP (OCR/parse hygiene)
+
+| Rule | File:line | What it says | Verdict |
+|------|-----------|--------------|---------|
+| Printed-total reconciliation | `system_prompt.md:355–367` | Sum components, compare to printed total; gap ≤~1 unit/component = rounding (report component sum); larger gap = OCR error in a cell — repair only if independently confirmed, **never** by arithmetic back-out from the total | **Keep** — generic parse-integrity check, useful on any parsed-PDF corpus |
+| Cross-edition consensus (OCR override) | `:369+` | Same datum across editions, exactly one differs by a single-digit substitution/dropped digit → treat singleton as OCR artifact, use consensus | **Keep concept**; "across editions" only works if the new corpus reprints the same datum |
+
+### 3e. Interaction with exchange rates (FX *will* be involved — confirmed)
+
+The vintage rules and the FX rules cross-reference each other; if you keep FX you
+must keep the *current-vs-historical* vintage handling for external series, but it
+is **lighter** than the TB ledger rules above:
+
+| File:line | Rule | Verdict |
+|-----------|------|---------|
+| `web_protocol.md:71–88` | For external series (FX, deflators), **"current official series as published today"** is the default vintage; an explicit question source/base overrides | **Keep** — this is the external-data vintage rule, independent of TB cadence |
+| `system_prompt.md:585–606` | Exchange-rate dispatch: literal-date quote vs nearest preceding business day; pegged-regime par substitution; defer to web subagent's recommendation | **Keep** (FX in scope) — but verify the new questions actually need pegged-regime/par logic |
+| `system_prompt.md:608–622` | External-factor source priority (machine-readable raw → official secondary → display) + precision gate | **Keep** — corpus-agnostic numeric hygiene |
+
+### 3f. Suggested pre-competition action on §3
+
+- [ ] **Decide with mentor:** does the new corpus reprint the same datum across editions at all? (gates whether §3 survives)
+- [ ] If yes, **recon must report**: reprint cadence, any "settle-by" edition (June analogue), p/r-style flags, externally-reported survey series.
+- [ ] **Delete now (no new-corpus equivalent possible until recon):** rule 7 June/March/Sept/Dec chain (`:337–344`), 4c `(Y+2)` window (`:219–224`), 4d (`:274–289`).
+- [ ] **Keep verbatim:** rules 1 & 3 (`:110–111`, `:137–140`), printed-total reconciliation (`:355–367`), external-factor precision (`:608–622`).
+- [ ] **Re-derive after recon and re-insert:** rules 4a/4b/5/6 rewritten to the new corpus's table layout and reprint rhythm.
