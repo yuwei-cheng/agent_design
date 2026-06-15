@@ -199,3 +199,15 @@ tie-breakers are corpus-agnostic — keep verbatim, not listed here.
 "primary source" framing); (b) strip TB examples from `:799–849` and `:409`, keep the
 generic logic; (c) decide chart-counting (`:1176–1203`) keep/delete by whether the new
 task has chart questions; (d) leave FINAL_ANSWER rules and Phase 4.x scaffold untouched.
+
+---
+
+## 5. After the data drops — hand-built smoke eval
+
+- [ ] Once the new PDFs + parsed txt are in, have Claude read a few documents and
+      **write a handful of questions** (mix of single-value lookups, multi-period
+      computations, and an FX/conversion one), then **solve them end-to-end** with
+      the de-overfit agent. Hand-check the answers against the source pages. This is
+      the only real adversarial loop available without official Q&A labels — it
+      catches parse errors, broken de-overfit edits, and scorer-format mismatches
+      before the live round.
