@@ -1,14 +1,28 @@
 """
 Tool implementations and schemas for the OfficeQA agent.
 
-DocumentStore reads Treasury Bulletin .txt files from the extracted
-treasury_bulletins_parsed/transformed/ directory.
+DocumentStore reads the parsed Combined Statement of Receipts and Expenditures
+JSON files from the treasury_receipts_parsed_JSONs/ directory.
 
-Files are named treasury_bulletin_YYYY_MM.txt and span 1939–2025.
+Each file is a parsed-PDF document of the form
+    {"document": {"elements": [...], "pages": ...}, "metadata": ..., "error_status": ...}
+where every element has a `type` (table, title, section_header, text,
+page_header/footer, page_number, figure) and `content` (tables are HTML). On first
+access DocumentStore flattens a document into line-oriented plain text and caches it,
+so the keyword/char-offset search & read API works unchanged: tables become
+pipe-delimited rows ("cell | cell | cell"), one row per line; titles/section headers
+are prefixed with #/##; page breaks are marked "[page N]".
+
+Filename schemes (one fiscal year each unless noted):
+  combined_statement__historical__cs-<FY>.json          FY 1872-1994 (one file/FY)
+  combined_statement__transition__annrpt<YY>.json / ..  FY 1995-2000 (irregular naming)
+  combined_statement__modern__<FY>__<section>.json      FY 2001-2024 (~44 sections/FY)
+  govinfo_receipts__<FY>__<docid>.json                  FY 1793-1893 (sparse, has gaps)
 """
 
 import bisect
 import datetime
+import html as _html
 import io
 import json
 import os
@@ -21,13 +35,9 @@ from pathlib import Path
 import fitz  # PyMuPDF — renders PDFs in-process, no external binary needed
 import requests as _requests
 
-TRANSFORMED_DIR = (
-    Path(__file__).parents[2]
-    / "treasury_bulletins_parsed"
-    / "transformed"
-)
+DATA_DIR = Path(__file__).parents[2] / "treasury_receipts_parsed_JSONs"
 
-PDF_DIR = Path(__file__).parents[2] / "treasury_bulletin_pdfs"
+PDF_DIR = Path(__file__).parents[2] / "treasury_receipts_pdfs"
 TMP_DIR = Path(__file__).parent / "tmp"
 TMP_DIR.mkdir(exist_ok=True)
 
@@ -90,6 +100,9 @@ class PythonREPL:
             self._globals["read_document"] = doc_store.read
             # Raw text accessor so code can parse whole tables without printing them.
             self._globals["get_document_text"] = doc_store.get_text
+            # Structured accessor: returns the parsed element dicts (tables as HTML)
+            # for code that wants table structure rather than the flattened text.
+            self._globals["get_document_elements"] = doc_store.get_elements
         if pdf_renderer is not None:
             self._globals["find_pdf_page"] = pdf_renderer.find_in_pdf
 
@@ -116,29 +129,128 @@ class PythonREPL:
         return combined
 
 
-class DocumentStore:
-    """Reader for extracted Treasury Bulletin .txt files."""
+def _page_of(element: dict) -> int | None:
+    """Best-effort page index from an element's bbox (a Python-repr string)."""
+    bbox = element.get("bbox")
+    if not bbox:
+        return None
+    m = re.search(r"page_id'?\s*:\s*(\d+)", str(bbox))
+    return int(m.group(1)) if m else None
 
-    def __init__(self, doc_dir: Path = TRANSFORMED_DIR):
+
+def _clean_cell(cell_html: str) -> str:
+    """Strip inner tags and unescape entities from one table cell's HTML."""
+    cell = re.sub(r"<[^>]+>", " ", cell_html)
+    cell = _html.unescape(cell)
+    return re.sub(r"\s+", " ", cell).strip()
+
+
+def _html_table_to_text(table_html: str) -> str:
+    """Render a parsed <table>…</table> into pipe-delimited text rows (one per line)."""
+    rows: list[str] = []
+    for tr in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table_html, re.S | re.I):
+        cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", tr, re.S | re.I)
+        rows.append(" | ".join(_clean_cell(c) for c in cells))
+    if not rows:  # not the expected HTML — fall back to a plain tag strip
+        return _clean_cell(table_html)
+    return "\n".join(rows)
+
+
+def _flatten_document(raw_json: str) -> str:
+    """Flatten a parsed-PDF document JSON into line-oriented searchable text.
+
+    Element order is preserved. A "[page N]" marker is emitted when the page changes;
+    tables are wrapped in [TABLE]…[/TABLE] with one pipe-delimited row per line;
+    titles/section headers are prefixed with #/## so they stay greppable. If the file
+    is not the expected JSON shape it is returned unchanged.
+    """
+    try:
+        data = json.loads(raw_json)
+    except (json.JSONDecodeError, ValueError):
+        return raw_json
+
+    elements = ((data.get("document") or {}).get("elements")) or []
+    out: list[str] = []
+    cur_page = None
+    for el in elements:
+        if not isinstance(el, dict):
+            continue
+        etype = el.get("type", "")
+        content = (el.get("content") or "").strip()
+        page = _page_of(el)
+        if page is not None and page != cur_page:
+            out.append(f"[page {page}]")
+            cur_page = page
+        if etype == "table":
+            out.append(f"[TABLE]\n{_html_table_to_text(content)}\n[/TABLE]")
+        elif etype == "title":
+            if content:
+                out.append(f"# {content}")
+        elif etype == "section_header":
+            if content:
+                out.append(f"## {content}")
+        elif etype == "figure":
+            cap = content or (el.get("description") or "").strip()
+            if cap:
+                out.append(f"[FIGURE] {cap}")
+        else:  # text, page_header, page_footer, page_number, and anything else
+            if content:
+                out.append(content)
+    text = "\n".join(out).strip()
+    return text + "\n" if text else ""
+
+
+class DocumentStore:
+    """Reader for parsed Combined Statement / receipts JSON documents.
+
+    Each document is flattened to line-oriented text on first access (tables become
+    pipe-delimited rows) and cached, so search() / read() / get_text() operate on the
+    text consistently across the parsed JSON corpus.
+    """
+
+    def __init__(self, doc_dir: Path = DATA_DIR):
         self._dir = doc_dir
         self._cache: dict[str, str] = {}
         # Sorted list of all available filenames, built once
         self._all_files: list[str] = sorted(
-            p.name for p in self._dir.glob("treasury_bulletin_*.txt")
+            p.name for p in self._dir.glob("*.json")
         )
 
+    def _resolve_filename(self, filename: str) -> str:
+        if filename not in self._all_files:
+            lower_matches = [f for f in self._all_files if f.lower() == filename.lower()]
+            if lower_matches:
+                filename = lower_matches[0]
+        return filename
+
     def _load(self, filename: str) -> str:
+        filename = self._resolve_filename(filename)
         if filename not in self._cache:
             path = self._dir / filename
             if not path.exists():
                 raise FileNotFoundError(
                     f"'{filename}' not found in {self._dir}."
                 )
-            self._cache[filename] = path.read_text(encoding="utf-8", errors="replace")
+            raw = path.read_text(encoding="utf-8", errors="replace")
+            self._cache[filename] = _flatten_document(raw)
         return self._cache[filename]
 
+    def get_elements(self, filename: str) -> list[dict]:
+        """Return the document's raw parsed elements (structured REPL accessor).
+
+        Use when code needs tables as structure rather than flattened text — e.g.
+        iterate elements, keep those with type == 'table', and parse their HTML
+        `content` cells directly. Not cached; reads the file each call.
+        """
+        filename = self._resolve_filename(filename)
+        path = self._dir / filename
+        if not path.exists():
+            raise FileNotFoundError(f"'{filename}' not found in {self._dir}.")
+        data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        return ((data.get("document") or {}).get("elements")) or []
+
     def get_text(self, filename: str) -> str:
-        """Return the complete raw text of a bulletin (REPL-bound accessor).
+        """Return the complete flattened text of a document (REPL-bound accessor).
 
         Intended to be called from python_repl code so tables can be parsed
         programmatically without the text ever entering the model's context.
@@ -146,17 +258,21 @@ class DocumentStore:
         return self._load(filename)
 
     def list_files(self, year_start: int | None = None, year_end: int | None = None) -> str:
-        """Return available bulletin filenames, optionally filtered by year range."""
+        """Return available document filenames, optionally filtered by fiscal year.
+
+        Year filtering is by the fiscal year parsed from the filename; for the
+        irregular transition-era appendix files the parsed year is approximate.
+        """
         files = self._all_files
         if year_start is not None:
             files = [f for f in files if _year_of(f) >= year_start]
         if year_end is not None:
             files = [f for f in files if _year_of(f) <= year_end]
         if not files:
-            return "No bulletins found for the specified year range."
+            return "No documents found for the specified year range."
         lines = [f"  {f}" for f in files]
         return (
-            f"{len(files)} bulletin(s) available"
+            f"{len(files)} document(s) available"
             + (f" ({year_start}–{year_end})" if year_start or year_end else "")
             + ":\n"
             + "\n".join(lines)
@@ -182,6 +298,9 @@ class DocumentStore:
         # Robustness for REPL callers: accept a bare string keyword.
         if isinstance(keywords, str):
             keywords = [keywords]
+        keywords = [str(kw).strip() for kw in keywords if str(kw).strip()]
+        if not keywords:
+            return "No keywords provided for search_document."
         context_lines = max(0, int(context_lines))
         max_windows = max(1, int(max_windows))
 
@@ -300,7 +419,7 @@ def _atomic_save_pixmap(pix: "fitz.Pixmap", out_path: Path) -> None:
     """Save a pixmap to out_path atomically (temp file + rename).
 
     Concurrent eval processes (parallel repeat runs, sharded runs) can render the
-    same bulletin page at the same time; a plain save lets one process read a
+    same PDF page at the same time; a plain save lets one process read a
     partially-written JPEG. Renders are deterministic, so last-writer-wins is fine —
     the write just has to be atomic.
     """
@@ -325,7 +444,7 @@ def _render_pdf_pages(pdf_path: Path, pages: list[int]) -> list[Path]:
 
 
 class PDFRenderer:
-    """Renders Treasury Bulletin PDF pages to JPEG images via PyMuPDF.
+    """Renders Combined Statement / receipts PDF pages to JPEG images via PyMuPDF.
     Used by the agent's MCP server; prefer render_pdf_pages() in notebooks.
     """
 
@@ -426,8 +545,31 @@ class PDFRenderer:
 
 
 def _year_of(filename: str) -> int:
-    """Extract year from treasury_bulletin_YYYY_MM.txt."""
-    m = re.search(r"_(\d{4})_", filename)
+    """Best-effort fiscal year from a receipts/Combined-Statement filename.
+
+    Handles every scheme in the corpus:
+      historical  cs-<FY> / cs-<FY>-Appendix
+      modern      __modern__<FY>__<section>
+      transition  CS_<FY>_Appendix (exact); annrpt<YY> / appendix<YY> (2-digit, approx)
+      govinfo     govinfo_receipts__<FY>__<docid>
+    Returns 0 only if no year can be parsed.
+    """
+    m = re.search(r"cs[-_](\d{4})", filename, re.I)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"(?:modern__|CS_)(\d{4})", filename)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"govinfo_receipts__(\d{4})", filename)
+    if m:
+        return int(m.group(1))
+    # Transition annrpt/appendix carry a 2-digit year token (approximate for appendix).
+    m = re.search(r"(?:annrpt|appendix)(\d{2})", filename)
+    if m:
+        yy = int(m.group(1))
+        return 1900 + yy if yy >= 70 else 2000 + yy
+    # Last resort: any plausible 4-digit year in the name.
+    m = re.search(r"(1[789]\d\d|20\d\d)", filename)
     return int(m.group(1)) if m else 0
 
 
@@ -504,8 +646,9 @@ def write_plan(args: dict, cwd: str, uid: str | None = None) -> str:
     def _fmt_list(items):
         return "\n".join(f"- {k}" for k in items) if items else "*(none)*"
 
-    candidates = args.get("candidate_bulletins", [])
+    candidates = args.get("candidate_files", args.get("candidate_bulletins", []))
     candidates_str = "\n".join(f"- {b}" for b in candidates) if candidates else "*(none specified)*"
+    volume_strategy = args.get("volume_strategy", args.get("bulletin_strategy", ""))
 
     semantic = args.get("semantic_plan") or {}
 
@@ -556,11 +699,11 @@ def write_plan(args: dict, cwd: str, uid: str | None = None) -> str:
 
 {args.get("task_type", "")}
 
-## Bulletin Strategy
+## Volume Strategy
 
-{args.get("bulletin_strategy", "")}
+{volume_strategy}
 
-### Candidate Bulletins
+### Candidate Files
 
 {candidates_str}
 
@@ -585,7 +728,7 @@ def write_plan(args: dict, cwd: str, uid: str | None = None) -> str:
 
 ## External Sources
 
-{args.get("external_sources", "*(none — bulletin data expected to be sufficient)*")}
+{args.get("external_sources", "*(none — parsed corpus expected to be sufficient)*")}
 """
     plan_path.write_text(content, encoding="utf-8")
     return str(plan_path), content

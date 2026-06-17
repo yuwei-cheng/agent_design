@@ -143,14 +143,15 @@ def _build_doc_tools(
     @tool(
         "list_documents",
         (
-            "List available Treasury Bulletin filenames, optionally filtered by year range. "
-            "Publishing schedule: monthly 1939–1982; quarterly (03/06/09/12) from 1983."
+            "List available parsed Combined Statement JSON document filenames, optionally "
+            "filtered by fiscal/calendar year range. The corpus is organized by annual "
+            "volumes and modern section files, not by monthly or quarterly issue files."
         ),
         {
             "type": "object",
             "properties": {
-                "year_start": {"type": "integer", "description": "Include bulletins from this year onwards."},
-                "year_end":   {"type": "integer", "description": "Include bulletins up to this year."},
+                "year_start": {"type": "integer", "description": "Include documents from this year onwards."},
+                "year_end":   {"type": "integer", "description": "Include documents up to this year."},
             },
             "required": [],
         },
@@ -171,8 +172,8 @@ def _build_doc_tools(
         @tool(
             "search_document",
             (
-                "Search for keywords inside a Treasury Bulletin document and return surrounding context. "
-                "Use this to locate a specific table or data series within a bulletin. "
+                "Search for keywords inside a parsed Combined Statement JSON document and return surrounding context. "
+                "Use this to locate a specific table, account, receipt source, or data series within a document. "
                 "For tables spanning many lines, raise context_lines (e.g. 40) to capture the "
                 "full table in one window instead of reassembling it across calls."
             ),
@@ -181,7 +182,7 @@ def _build_doc_tools(
                 "properties": {
                     "filename": {
                         "type": "string",
-                        "description": "The .txt filename (e.g. 'treasury_bulletin_1941_01.txt').",
+                        "description": "The parsed JSON document filename returned by list_documents.",
                     },
                     "keywords": {
                         "type": "array",
@@ -217,14 +218,14 @@ def _build_doc_tools(
         @tool(
             "read_document",
             (
-                "Read a chunk of a Treasury Bulletin document by character offset. "
+                "Read a chunk of a parsed Combined Statement JSON document by character offset. "
                 "Use match_pos (midpoint of a char range from search_document) to center the window. "
                 "Use start to page forward. Output includes line numbers."
             ),
             {
                 "type": "object",
                 "properties": {
-                    "filename":  {"type": "string", "description": "The .txt filename of the bulletin."},
+                    "filename":  {"type": "string", "description": "The parsed JSON document filename."},
                     "match_pos": {"type": "integer", "description": "Center window on this char position."},
                     "start":     {"type": "integer", "description": "Start offset (default 0). Ignored if match_pos given."},
                     "length":    {"type": "integer", "description": "Chars to read (default 8000, max 10000)."},
@@ -251,7 +252,7 @@ def _build_doc_tools(
             @tool(
                 "find_pdf_page",
                 (
-                    "Search all pages of a Treasury Bulletin PDF for keywords and return matching "
+                    "Search all pages of a Combined Statement / receipts PDF for keywords and return matching "
                     "PDF page indices with text snippets. Use this to find the correct PDF page index "
                     "before calling read_pdf_pages. "
                     "IMPORTANT: the printed page number inside the document does NOT equal the PDF "
@@ -263,7 +264,7 @@ def _build_doc_tools(
                     "properties": {
                         "filename": {
                             "type": "string",
-                            "description": "Bulletin filename (.txt or .pdf).",
+                            "description": "Parsed JSON or PDF filename; the matching PDF stem is used.",
                         },
                         "keywords": {
                             "type": "array",
@@ -293,9 +294,9 @@ def _build_doc_tools(
         @tool(
             "read_pdf_pages",
             (
-                "Render specific pages of a Treasury Bulletin PDF as images for visual inspection. "
+                "Render specific pages of a Combined Statement / receipts PDF as images for visual inspection. "
                 "LAST RESORT ONLY: use exclusively for charts, plots, diagrams that cannot be read "
-                "from the .txt file. " + _read_pdf_desc_page_hint +
+                "from the parsed JSON text. " + _read_pdf_desc_page_hint +
                 "Render only the single most relevant page whenever possible. "
                 "Returns rendered image file paths; use crop_pdf_region for targeted zooms."
             ),
@@ -304,7 +305,7 @@ def _build_doc_tools(
                 "properties": {
                     "filename": {
                         "type": "string",
-                        "description": "Bulletin filename (.txt or .pdf).",
+                        "description": "Parsed JSON or PDF filename; the matching PDF stem is used.",
                     },
                     "pages": {
                         "type": "array",
@@ -331,7 +332,7 @@ def _build_doc_tools(
         @tool(
             "crop_pdf_region",
             (
-                "Render a cropped sub-region of a Treasury Bulletin PDF page at high resolution. "
+                "Render a cropped sub-region of a Combined Statement / receipts PDF page at high resolution. "
                 "Use this after read_pdf_pages when you need to zoom into a specific part of a page "
                 "(e.g. a single table row, a chart axis, or a dense column of numbers). "
                 "Use broad row/table/column-band crops before tiny cell crops; avoid more than "
@@ -345,7 +346,7 @@ def _build_doc_tools(
                 "properties": {
                     "filename": {
                         "type": "string",
-                        "description": "Bulletin filename (.txt or .pdf).",
+                        "description": "Parsed JSON or PDF filename; the matching PDF stem is used.",
                     },
                     "page": {
                         "type": "integer",
@@ -404,7 +405,7 @@ def _build_doc_tools(
                 "match_pos: int = None) -> str\n"
                 "      RETURN FORMAT: '[<filename> | chars S–E of T | lines L1–L2]\\n' + raw text.\n"
                 "  get_document_text(filename: str) -> str\n"
-                "      RETURN FORMAT: complete raw bulletin text (can exceed 1M chars). ALWAYS assign "
+                "      RETURN FORMAT: complete raw document text (can exceed 1M chars). ALWAYS assign "
                 "to a variable and parse with code; NEVER print it.\n"
                 "  find_pdf_page(filename: str, keywords: list[str]) -> str\n"
                 "      RETURN FORMAT: 'Page N: ...snippet...' line per matching PDF page.\n"
@@ -939,20 +940,21 @@ class Agent:
                         "type": "string",
                         "description": (
                             "Task classification: 'calendar_year', 'fiscal_year', 'monthly', "
-                            "'quarterly', 'multi_year', or 'explicit_bulletin'."
+                            "'multi_year', or 'explicit_volume'."
                         ),
                     },
-                    "bulletin_strategy": {
+                    "volume_strategy": {
                         "type": "string",
                         "description": (
-                            "Forward-window reasoning: which year(s) to cover, monthly vs "
-                            "quarterly era, and total count of bulletins to check."
+                            "Forward-window reasoning: which fiscal/calendar year(s), annual "
+                            "volumes, sections, transition appendices, or nearby retrospective "
+                            "files to check."
                         ),
                     },
-                    "candidate_bulletins": {
+                    "candidate_files": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Complete ordered list of bulletin filenames to check.",
+                        "description": "Complete ordered list of parsed JSON document filenames to check.",
                     },
                     "keywords": {
                         "type": "object",
@@ -1031,15 +1033,15 @@ class Agent:
                     "external_sources": {
                         "type": "string",
                         "description": (
-                            "Web sources needed (leave empty if bulletins are sufficient)."
+                            "Web sources needed (leave empty if the parsed corpus is sufficient)."
                         ),
                     },
                 },
                 "required": [
                     "data_needed",
                     "task_type",
-                    "bulletin_strategy",
-                    "candidate_bulletins",
+                    "volume_strategy",
+                    "candidate_files",
                     "keywords",
                     "computation_steps",
                 ],
@@ -1115,7 +1117,7 @@ class Agent:
         def _make_search_coro(task_spec: dict, effort: str, budget: float | None = None,
                               partial_holder: list | None = None):
             task = task_spec["task"]
-            candidates = task_spec.get("candidate_bulletins", [])
+            candidates = task_spec.get("candidate_files", task_spec.get("candidate_bulletins", []))
             keywords = task_spec.get("keywords", [])
             plan_section = (
                 f"[RESEARCH PLAN]\n{agent_self._plan_content}\n[END PLAN]\n\n"
@@ -1125,16 +1127,18 @@ class Agent:
                 f"{_deadline_budget_section(budget)}"
                 f"{plan_section}"
                 f"Search task: {task}\n\n"
-                "MANDATORY: Search ALL of the following bulletins in order. "
+                "MANDATORY: Search ALL of the following parsed corpus files in order. "
                 "Do not stop after finding the first match — the same data point "
-                "can appear in multiple editions with different values, and the "
-                "orchestrator needs every edition's value to apply its vintage policy:\n"
+                "can appear in annual volumes, section files, transition appendices, "
+                "or later retrospective tables, and the orchestrator needs every "
+                "available value to apply its source-selection policy:\n"
                 + "\n".join(f"  - {f}" for f in candidates)
                 + f"\n\nKeywords to search for: {keywords}\n\n"
                 "For each file that contains the data, record the value AND the "
-                "source filename, plus any p (preliminary) / r (revised) flags and "
-                "relevant footnotes. Report every edition's value with provenance. "
-                "Do not select or recommend a vintage — that is the orchestrator's job."
+                "source filename, plus any r (revised) flags, * less-than-$500,000 "
+                "markers, and relevant footnotes. Report every source value with "
+                "provenance. Do not select or recommend a final source — that is "
+                "the orchestrator's job."
             )
             # Reuse the orchestrator's DocumentStore so already-cached files are not re-read.
             sub_server = _create_mcp_server(_MCP_SERVER_NAME, doc_store, PDFRenderer(), None)
@@ -1217,10 +1221,10 @@ class Agent:
                             "type": "object",
                             "properties": {
                                 "task": {"type": "string"},
-                                "candidate_bulletins": {"type": "array", "items": {"type": "string"}},
+                                "candidate_files": {"type": "array", "items": {"type": "string"}},
                                 "keywords": {"type": "array", "items": {"type": "string"}},
                             },
-                            "required": ["task", "candidate_bulletins", "keywords"],
+                            "required": ["task", "candidate_files", "keywords"],
                         },
                     },
                     "web_tasks": {
@@ -1286,7 +1290,11 @@ class Agent:
                     deduped.append(spec)
                 return deduped
 
-            search_specs = _dedupe_specs(search_specs, ("task", "candidate_bulletins", "keywords"))
+            for spec in search_specs:
+                if "candidate_files" not in spec and "candidate_bulletins" in spec:
+                    spec["candidate_files"] = spec["candidate_bulletins"]
+
+            search_specs = _dedupe_specs(search_specs, ("task", "candidate_files", "keywords"))
             web_specs = _dedupe_specs(web_specs, ("task", "sources"))
 
             def _clamp_timeout(base: float) -> float:

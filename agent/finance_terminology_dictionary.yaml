@@ -162,6 +162,21 @@ confusion_pairs:
   - outlays
   rule: Receipts are inflows/revenues; outlays are spending/payments.
 - pair:
+  - appropriations
+  - outlays
+  rule: Appropriations and other obligational authority are legal authority/resources; outlays are payments.
+    Do not treat an appropriation column as spending unless the question explicitly asks for authority.
+- pair:
+  - balances
+  - flows
+  rule: Balances are stock amounts at the beginning or end of a fiscal year; receipts, appropriations,
+    transfers, outlays, and withdrawals are flows or transactions during the year.
+- pair:
+  - public debt receipts
+  - ordinary receipts
+  rule: Public debt receipts are financing proceeds, not revenue from taxes or other ordinary receipts.
+    Keep public-debt financing rows separate from budget-receipt rows.
+- pair:
   - claims
   - liabilities
   rule: Claims are amounts owed to the reporting entity; liabilities are amounts the reporting entity owes.
@@ -175,94 +190,6 @@ confusion_pairs:
   - percent
   rule: 1 basis point = 0.01 percentage points = 0.0001 as a decimal rate.
 entries:
-- id: fixed_income.average_amount_outstanding
-  canonical_term: average amount outstanding
-  category: fixed_income
-  priority: high
-  aliases:
-  - average outstanding
-  - average debt outstanding
-  - average balance outstanding
-  - average amounts outstanding
-  - avg outstanding
-  - avg amount outstanding
-  - avg. amount outstanding
-  - out of the average amount outstanding
-  meaning: 'Average outstanding balance over a period. When the source does not print the
-    average, the dataset convention constructs it as the two-point mean of the SAME series''
-    printed end-of-period balances: average outstanding for period Y = (printed balance at the
-    end of the prior period Y-1 + printed balance at the end of period Y) / 2.'
-  formulas:
-    average_amount_outstanding_constructed: (end_of_prior_period_outstanding + end_of_requested_period_outstanding)
-      / 2
-  rules:
-  - 'Applicability gate (check FIRST - ALL must hold): (i) the question uses a term-of-art
-    average-outstanding denominator or measure for a named standard period ("the average amount
-    outstanding for CY1980", a flow "out of" / "relative to" / "as a share of" the average
-    amount outstanding) WITHOUT enumerating the observations to average; (ii) the source does
-    NOT print an average-outstanding figure for the requested period - a printed average always
-    wins and is used as printed; (iii) the source prints the outstanding balance as a TIME
-    SERIES of end-of-period levels (one balance per year/quarter/month row, e.g. an "Amount
-    outstanding" column of a sales-and-redemptions table). If any condition fails, construct
-    nothing - this entry is silent.'
-  - 'Two-point construction: average outstanding for period Y = (printed outstanding at the end
-    of period Y-1 + printed outstanding at the end of period Y) / 2. Both balances come from the
-    SAME series of the SAME table on the SAME basis - calendar-year rows pair with calendar-year
-    rows, fiscal-year rows with fiscal-year rows; never mix CY and FY rows. Example: for
-    calendar year 1980 with a calendar-years block, average = (end-of-CY1979 balance +
-    end-of-CY1980 balance) / 2.'
-  - 'Granularity match (anti-monthly-mean): construct the average at the question''s own period
-    granularity. For an annual-period question whose same-table per-year series supplies the
-    (begin, end) pair, the two-point (begin + end) / 2 average IS the convention - never
-    substitute a 12-month (or 13-point) mean of monthly end-of-month balances, even when monthly
-    balances are also available in some edition.'
-  - 'Question-defined averages win: when the question itself enumerates the observations to
-    average ("the average balance for the same span", "the average of the monthly balances",
-    an explicitly listed set of months or dates), the average is computed over exactly those
-    enumerated observations - as their arithmetic mean by default, or by whatever statistic the
-    question names for them (geometric mean, median, weighted average - the named statistic
-    always wins). The two-point construction never overrides a question-defined averaging set
-    or a question-named statistic.'
-  - 'Multi-period questions: when several periods each need an average (e.g. redemption rates
-    for 1980 AND 1981), compute each period''s average separately from its own (begin, end)
-    pair; consecutive periods share the boundary balance (the end-1980 balance closes 1980''s
-    pair and opens 1981''s).'
-  - 'Never-average guard: plain "amount outstanding" / "outstanding" WITHOUT average wording is
-    the end-of-period stock, read as printed - this entry never converts a plain outstanding
-    request into an average, and never replaces an end-of-period denominator the question
-    itself specifies.'
-  - 'Snapshot guard: this entry NEVER applies to cross-sectional snapshots - distributions of
-    holdings or outstanding amounts across maturity classes, investor categories, or security
-    series as of a single date (maturity schedules, ownership-survey holdings "as reported at
-    the end of <month year>"). "Average" wording over such a snapshot means an average across
-    the snapshot''s printed entries or a printed survey figure read as-is, never a
-    (begin + end) / 2 time construction.'
-  do_not_confuse_with:
-  - end-of-period outstanding (a point-in-time stock; using the end-of-period balance ALONE as
-    the denominator of a period-flow rate when the question says AVERAGE amount outstanding is
-    wrong)
-  - beginning outstanding
-  - a printed average-outstanding figure (always wins over any construction)
-  - question-defined averages over an enumerated span of observations ("average balance for the
-    same span") - computed with the question-named statistic (arithmetic mean by default,
-    geometric mean/median/weighted average if named) over those observations, never by the
-    two-point construction
-  - average level of holdings as of a single survey date (a snapshot reading, never a
-    (begin + end) / 2 time construction)
-  validation_checks:
-  - Confirm whether the average is printed in the source for the requested period; if printed,
-    use it as printed and skip construction.
-  - If the question enumerates its own averaging observations, confirm the statistic the
-    question names (arithmetic mean by default, geometric mean/median/weighted average if
-    named) was applied to exactly those observations and the two-point construction was NOT
-    applied.
-  - If constructed, quote the two printed balances (end of prior period, end of requested
-    period), confirm they come from the same table, series, and basis, and confirm the average
-    is their two-point mean.
-  - For annual-period questions with a term-of-art average-outstanding denominator, confirm a
-    12-month mean of monthly balances was NOT substituted for the two-point construction.
-  - Confirm the source is a time series of end-of-period balances, not a single-date
-    distribution across maturity classes or holder categories.
 - id: fixed_income.coupon_rate
   canonical_term: coupon rate
   category: fixed_income
@@ -392,14 +319,16 @@ entries:
   aliases:
   - rate of redemption
   - redemptions as a share of outstanding
-  meaning: Redemptions divided by a relevant outstanding balance or average outstanding balance.
+  meaning: Redemptions divided by the denominator specified by the question or printed source.
   formulas:
-    redemption_rate: redemptions / average_amount_outstanding
+    redemption_rate: redemptions / specified_outstanding_or_base_amount
   do_not_confuse_with:
   - redemption amount
   - outstanding amount
+  - redemption share with a different printed denominator
   validation_checks:
-  - Confirm numerator is redemptions and denominator is the appropriate outstanding balance.
+  - Confirm numerator is redemptions and denominator is explicitly specified by the question,
+    source table, or source definition; do not infer a special average-outstanding convention.
 - id: fixed_income.return
   canonical_term: return
   category: fixed_income
@@ -544,6 +473,8 @@ entries:
   aliases:
   - budget obligations
   - obligated amounts
+  - obligations incurred
+  - unliquidated obligations
   meaning: Legally binding commitments to make future outlays.
   do_not_confuse_with:
   - outlays
@@ -560,6 +491,8 @@ entries:
   - spending
   - expenditures
   - payments
+  - disbursements
+  - disbursed amounts
   meaning: Payments made by the government over a period.
   do_not_confuse_with:
   - obligations
@@ -589,6 +522,7 @@ entries:
   priority: high
   aliases:
   - revenue
+  - revenues
   - tax receipts
   - collections
   - government receipts
@@ -606,6 +540,8 @@ entries:
   aliases:
   - tax refunds
   - refunded amounts
+  - repayments
+  - repayments made
   meaning: Amounts returned to taxpayers or payers, reducing net receipts when applicable.
   do_not_confuse_with:
   - receipts
@@ -636,6 +572,352 @@ entries:
   - For trust-fund questions, distinguish outlays, receipts, assets, balances, interest, and transfers.
   validation_checks:
   - Identify whether the question asks about flows during the year or year-end balance.
+- id: government_finance.appropriation_authority
+  canonical_term: appropriations and other obligational authority
+  category: government_finance
+  priority: high
+  aliases:
+  - appropriation
+  - appropriations
+  - appropriation act
+  - authorization act
+  - budget authority
+  - obligational authority
+  - appropriations and other obligational authority
+  - authority to incur obligations
+  meaning: Legal authority or resources made available to incur obligations and make payments
+    for specified purposes. In modern Appropriations, Outlays, and Balances tables this is a
+    separate column from outlays and balances.
+  rules:
+  - When the question asks for appropriations, budget authority, or obligational authority, use
+    the authority/appropriations column or row, not the outlays column.
+  - When the question asks for spending, expenditures, payments, or outlays, use outlays/payments
+    unless the question explicitly says to use appropriations or budget authority.
+  do_not_confuse_with:
+  - outlays or expenditures actually paid during the year
+  - balances beginning or end of fiscal year
+  - obligations incurred, unless the source defines the printed authority value as obligations
+  validation_checks:
+  - Quote the selected table column or row label; confirm it contains appropriation/authority
+    wording when answering an authority question.
+- id: government_finance.account_balances
+  canonical_term: account balances
+  category: government_finance
+  priority: high
+  aliases:
+  - balances
+  - balance
+  - balances beginning of fiscal year
+  - balances end of fiscal year
+  - beginning balance
+  - ending balance
+  - unexpended balance
+  - unexpended balances
+  - unobligated balance
+  - unobligated balances
+  - undisbursed funds
+  meaning: Stock amounts carried in an account at a point in time, commonly beginning or end
+    of fiscal year. These are not annual flow amounts.
+  rules:
+  - Beginning and ending balances are different cells; use the one named by the question.
+  - Do not add beginning balances to annual flows unless the table or question asks for total
+    resources/aggregate available.
+  - Undisbursed or unexpended funds are balances/resources not yet paid out; they are not outlays.
+  do_not_confuse_with:
+  - receipts or collections during the year
+  - appropriations or obligational authority during the year
+  - outlays or payments during the year
+  validation_checks:
+  - Confirm whether the selected value is a beginning balance, ending balance, or annual
+    transaction flow.
+- id: government_finance.transfers_borrowings_investments_net
+  canonical_term: transfers, borrowings, and investments, net
+  category: government_finance
+  priority: high
+  aliases:
+  - transfers borrowings and investment
+  - transfers borrowings and investments
+  - transfers, borrowings, and investments
+  - transfers and borrowings
+  - investments net
+  - transfers, borrowings and investment (net)
+  meaning: A transaction column in Appropriations, Outlays, and Balances tables distinct from
+    appropriations, outlays, withdrawals, and balances.
+  rules:
+  - Use this column only when the question names transfers, borrowings, investments, or the exact
+    column phrase. Do not substitute it for total transfers unless the table heading matches.
+  - Net values may be positive or negative; preserve the printed sign.
+  do_not_confuse_with:
+  - expenditure transfers to trust funds
+  - balances withdrawn and other transactions
+  - outlays net
+  validation_checks:
+  - Quote the exact column heading and preserve the sign of the printed value.
+- id: government_finance.balances_withdrawn
+  canonical_term: balances withdrawn and other transactions
+  category: government_finance
+  priority: high
+  aliases:
+  - balances withdrawn
+  - withdrawn balances
+  - balances withdrawn and other transactions
+  - withdrawals
+  - rescission
+  - rescissions
+  - cancellation of balances
+  - lapsed appropriations
+  meaning: Withdrawals, cancellations, rescissions, or other transactions that reduce or adjust
+    account balances; in modern tables this is a separate column from outlays.
+  rules:
+  - When the table prints a dedicated balances-withdrawn/other-transactions column, use it for
+    withdrawal or rescission questions, not the outlays column.
+  - A withdrawal of balance is not itself a payment to the public unless the source says so.
+  do_not_confuse_with:
+  - outlays or payments
+  - transfers, borrowings, and investments
+  - ending balance
+  validation_checks:
+  - Confirm the selected value came from the balances-withdrawn/other-transactions column or an
+    equivalently labeled row.
+- id: government_finance.fund_account_type
+  canonical_term: fund or account type
+  category: government_finance
+  priority: high
+  aliases:
+  - general fund
+  - general fund accounts
+  - special fund
+  - special fund accounts
+  - trust fund accounts
+  - revolving fund
+  - public enterprise fund
+  - public enterprise funds
+  - intragovernmental fund
+  - intragovernmental funds
+  - deposit fund
+  - deposit funds
+  - clearing account
+  - suspense account
+  - receipt account
+  - expenditure account
+  - appropriation or fund account
+  - fund account
+  meaning: Structural account classification used to group receipts, appropriations, outlays,
+    balances, and deposit activity. The classification changes the valid table/section and
+    should not be ignored as generic wording.
+  rules:
+  - 'Treat fund/account-type wording as a structural qualifier: search tables or sections whose
+    headings contain the named fund/account type.'
+  - Do not substitute a Government-wide total for a specific fund/account type unless the question
+    asks for the total across types.
+  - Deposit funds, clearing accounts, and suspense accounts are not ordinary budget receipt or
+    outlay accounts unless the source table classifies them that way.
+  do_not_confuse_with:
+  - program or agency name
+  - receipt source category
+  - Government-wide total across all fund types
+  validation_checks:
+  - Quote the table heading or row group that contains the requested fund/account type.
+- id: government_finance.account_symbol
+  canonical_term: Treasury account symbol
+  category: government_finance
+  priority: medium
+  aliases:
+  - Treasury Account Symbol
+  - TAS
+  - account symbol
+  - ATA
+  - AID
+  - MAIN
+  - SUB
+  - period of availability
+  meaning: Account-identifying fields printed in modern Appropriations, Outlays, and Balances
+    detail tables. These identify an account but are not dollar measures.
+  rules:
+  - Use account-symbol fields to locate or disambiguate an account. Do not report them as
+    financial amounts.
+  - Period of availability can distinguish annual, multi-year, and no-year resources; it does
+    not by itself identify the fiscal year being reported.
+  do_not_confuse_with:
+  - account balances
+  - appropriations or outlays
+  validation_checks:
+  - If a TAS/account-symbol field is used, confirm the dollar amount came from a separate
+    measure column.
+- id: government_finance.receipt_source_category
+  canonical_term: receipt source category
+  category: government_finance
+  priority: high
+  aliases:
+  - customs
+  - customs duties
+  - duties
+  - imposts
+  - tonnage duties
+  - internal revenue
+  - excise
+  - excise taxes
+  - income tax
+  - income taxes
+  - corporation tax
+  - corporation income taxes
+  - estate and gift taxes
+  - social insurance taxes
+  - employment taxes
+  - Federal Reserve remittances
+  - deposits of earnings by Federal Reserve banks
+  - public lands
+  - fees
+  - fines
+  - miscellaneous receipts
+  meaning: Named source category for receipts. These phrases usually select a row or section
+    within receipts-by-source tables, not a formula.
+  rules:
+  - Treat the phrase as a row/section qualifier and search exact wording first, then historical
+    synonyms.
+  - Preserve the table's own net/gross/refund treatment; do not net a source category against
+    refunds unless the question or table says the row is net of refunds.
+  - Historical labels can differ from modern labels; customs, duties, imposts, and tonnage
+    duties are related but not automatically identical unless the table groups them together.
+  do_not_confuse_with:
+  - total receipts
+  - refunds of receipts
+  - expenditure accounts with similar agency names
+  validation_checks:
+  - Quote the row label and the table title showing the source category.
+- id: government_finance.expenditure_category
+  canonical_term: expenditure category or agency heading
+  category: government_finance
+  priority: high
+  aliases:
+  - civil list
+  - civil and miscellaneous
+  - War Department
+  - Navy Department
+  - Department of the Interior
+  - Interior Department
+  - Treasury Department
+  - Post Office
+  - Post Office Department
+  - pensions
+  - Indians
+  - Indian Affairs
+  - public works
+  - interest on public debt
+  - interest on the public debt
+  - veterans
+  - veterans benefits
+  - Social Security
+  - Medicare
+  - Medicaid
+  - national defense
+  meaning: Named expenditure agency, function, department, or historical heading. These phrases
+    usually select a row, section, or chapter within expenditure/outlay tables, not a formula.
+  rules:
+  - Treat the phrase as a structural qualifier and search exact wording first, including older
+    historical headings.
+  - Do not substitute a function heading for an agency/department heading, or vice versa, unless
+    the question or table explicitly equates them.
+  - Interest on the public debt is an expenditure/outlay category; do not use public-debt
+    receipts, issues, or redemptions for an interest-spending question.
+  do_not_confuse_with:
+  - receipt source categories with similar words
+  - public debt financing activity
+  - Government-wide total outlays
+  validation_checks:
+  - Quote the row/section title and confirm it matches the agency, function, or heading named in
+    the question.
+- id: government_finance.expenditure_payment_basis
+  canonical_term: expenditure payment basis
+  category: government_finance
+  priority: medium
+  aliases:
+  - warrants issued
+  - warrant basis
+  - checks issued
+  - check-issue basis
+  - disbursing officers' checks
+  - accountable warrants
+  - settlement warrants
+  meaning: Historical Combined Statement volumes may distinguish expenditures measured on a
+    warrants-issued basis from expenditures measured on a checks-issued or payment basis.
+  rules:
+  - If the question names a payment basis, use the column or table with that basis.
+  - If the question does not name a basis, follow the located table's own measure label and do
+    not mix warrant-basis and check-basis figures in one calculation.
+  - A basis distinction changes which expenditure value is read; it is not a unit conversion.
+  do_not_confuse_with:
+  - appropriations
+  - balances of disbursing officers
+  - outlays in modern budget tables
+  validation_checks:
+  - Quote the basis label, such as warrants issued or checks issued, when it determines the
+    selected value.
+- id: government_finance.on_budget_off_budget
+  canonical_term: on-budget and off-budget classification
+  category: government_finance
+  priority: high
+  aliases:
+  - on-budget
+  - off-budget
+  - on budget
+  - off budget
+  - on-budget and off-budget
+  meaning: Budget classification separating on-budget activity from off-budget activity. A
+    Government-wide total may include or exclude off-budget activity depending on the table.
+  rules:
+  - When the question names on-budget or off-budget, use rows/columns with that classification
+    and do not silently substitute total Federal receipts/outlays.
+  - When the question asks for total including both, use the printed total if available rather
+    than adding components unless the table requires construction.
+  do_not_confuse_with:
+  - intragovernmental funds
+  - trust fund account classification
+  validation_checks:
+  - Quote the row/column label indicating on-budget or off-budget status.
+- id: government_finance.public_debt_financing
+  canonical_term: public debt financing activity
+  category: government_finance
+  priority: high
+  aliases:
+  - public debt receipts
+  - public debt expenditures
+  - public debt retirements
+  - public debt redemptions
+  - issues of public debt
+  - debt issues
+  - redemptions of public debt
+  - funded debt
+  - unfunded debt
+  - Treasury bills
+  - Treasury notes
+  - Treasury bonds
+  - certificates of indebtedness
+  - savings bonds
+  - securities
+  - means of financing
+  - debt held by public
+  - debt held by the public
+  - gross debt
+  - intragovernmental debt
+  meaning: Public-debt and financing terms may refer either to debt-stock balances or financing
+    flows such as issues, receipts, retirements, and redemptions. They are not ordinary budget
+    receipts or ordinary outlays unless the table explicitly treats them that way.
+  rules:
+  - If the question asks for debt outstanding, debt held by the public, gross debt, or
+    intragovernmental debt, treat the value as a stock/balance and use the table's date or
+    fiscal-year-end basis.
+  - If the question asks for issues, receipts, retirements, redemptions, or means of financing,
+    treat the value as a financing flow for the period.
+  - Do not mix ordinary receipts/outlays with public-debt financing rows unless the question asks
+    for a combined cash or general-fund statement total.
+  do_not_confuse_with:
+  - ordinary receipts
+  - budget deficit or surplus
+  - interest on the public debt
+  validation_checks:
+  - Confirm whether the selected debt value is a stock at date/fiscal year end or a flow during
+    the period.
 - id: growth_compounding.cagr
   canonical_term: CAGR
   category: growth_compounding
@@ -822,7 +1104,7 @@ entries:
     formula is not spelled out. If the question explicitly states the numerator and denominator
     ("X out of total Y"), or explicitly mandates an external source or transformation, follow
     those explicit instructions; they always win.
-  - When the question asks for a ratio/metric NOT published in the bulletin AND names a specific
+  - When the question asks for a ratio/metric NOT published in the located corpus table AND names a specific
     table or section, construct the metric using ONLY columns from that named table. The absence
     of a candidate formula's required inputs from the named source may be used to reject that
     CANDIDATE formula when choosing among interpretations of an ambiguous named metric; it must
@@ -1821,39 +2103,6 @@ entries:
   validation_checks:
   - Quote the question phrase that names the requested column class (transfers vs appropriations
     vs total/balance) before selecting the column.
-- id: government_finance.computed_interest_charge
-  canonical_term: computed interest charge
-  category: government_finance
-  priority: high
-  aliases:
-  - computed annual interest charge
-  - computed interest charged
-  - computed interest rate on federal securities
-  meaning: A Treasury Bulletin term of art for the "Computed Interest Charge and Computed
-    Interest Rate" table in the federal-debt (debt-outstanding) section - the annualized interest
-    that would accrue on interest-bearing securities outstanding at period end at their applicable
-    rates. It is NOT the budget-outlay line for interest on the public debt in the
-    fiscal-operations tables, and NOT actual interest paid.
-  rules:
-  - This entry applies ONLY when the question's own phrase contains the word "computed" adjacent
-    to "interest". It must never be applied because a generic word ("interest", "charge", "rate",
-    "outlays") matched.
-  - When the question says computed interest, search for the Computed Interest Charge table in the
-    debt-outstanding section; use its public-debt sub-column (excluding guaranteed securities)
-    when the question scopes to public debt.
-  - Conversely, when the question asks for interest outlays, interest spending, interest paid, or
-    interest as a budget function, use the fiscal-operations outlay tables and do NOT use the
-    Computed Interest Charge table.
-  - Tie-breaker when two table interpretations remain plausible AND the question contains the
-    term-of-art modifier - dispatch searches for BOTH and choose by section anchor, never by
-    counting title-word matches. Budget/outlay/receipt/spending wording maps to fiscal-operations
-    tables; outstanding/accrual/debt-stock wording maps to federal-debt tables.
-  do_not_confuse_with:
-  - interest on the public debt (budget outlay)
-  - net interest outlays
-  validation_checks:
-  - Quote the question phrase containing "computed"; if "computed" does not modify "interest" in
-    the question, this entry does not apply.
 - id: operation.intermediate_rounding
   canonical_term: intermediate values rounded
   category: operation
@@ -1972,7 +2221,7 @@ entries:
     constant/real dollars of a stated period", or index rebasing: in those cases use the raw
     index ratio at full precision and never round the implied rate. Index-ratio deflation is a
     different operation from applying a published rate.'
-  - 'Printed derived-value primacy (within located bulletin tables) - when the located table
+  - 'Printed derived-value primacy (within located corpus tables) - when the located table
     prints, alongside the underlying level data, the derived quantity the question names as an
     input (e.g. a "Percentage increase" column next to the levels), AND the printed value agrees
     with a re-derivation from the levels up to the table''s printed rounding, use the printed
@@ -1981,7 +2230,7 @@ entries:
     re-derive inputs at higher precision than printed. The "keep self-computed percent changes at
     full precision" clause above applies only when no printed form of the derived quantity
     exists. If the printed value and re-derivation disagree by MORE than printed rounding, treat
-    as a within-bulletin conflict (OCR check path), not as license to pick either.'
+    as a within-table conflict (OCR check path), not as license to pick either.'
   do_not_confuse_with:
   - CPI index-ratio deflation (full-precision ratio of index values)
   - percent changes the agent computes from in-document series (full precision, never rounded)
@@ -2039,17 +2288,6 @@ entries:
   - When the question explicitly dates both endpoints (month and year), use the stated dates and
     derive the annualization year count from the actual elapsed time; consistency preferences
     never override question-stated dates.
-  - 'Worked exemplar (the arbitration this entry decides): for foreign holdings "from March 2003
-    to 2012" read from TABLE OFS-2 "Estimated Ownership of U.S. Treasury Securities" (column
-    "Foreign and international"), the endpoint is the Mar 2012 cell - NOT the Dec 2012 cell -
-    and n = 9 applies to both the holdings CAGR and the paired BEA nominal-GDP CAGR. The June
-    and September 2013 editions print Mar 2012 = 5,147.6 and Dec 2012 = 5,573.8; the December
-    2013 edition prints revised values for the same cells (Mar 2012 = 5,145.1 and Dec 2012 =
-    5,571.5) - a Flow of Funds revision, not a contradiction, and either vintage of the Mar
-    2012 cell yields the same rounded answer. Caution: the parsed .txt of this table in
-    treasury_bulletin_2013_09 is one-row column-shifted in this column (it prints 5,006.9 on
-    the Mar 2012 row); verify cells against the PDF page and the internal sum check (Total
-    privately held = sum of its component columns).'
   do_not_confuse_with:
   - explicit end-of-year wording ("end of <Year2>", "December <Year2>", "<Year2> year-end") -
     that wording states the endpoint; this entry never reinterprets it
@@ -2203,40 +2441,6 @@ entries:
   validation_checks:
   - Quote the question phrase containing the unrounded/no-rounding qualifier and confirm it
     modifies the reported value itself - not intermediate calculations - before truncating.
-- id: government_finance.public_debt_subject_to_limitation
-  canonical_term: public debt subject to statutory debt limitation
-  category: government_finance
-  priority: high
-  aliases:
-  - public debt subject to the limitation
-  - public debt under the statutory debt limitation
-  - public debt subject to the statutory limit
-  meaning: 'Question-phrase-to-row mapping for statutory debt limitation tables. "Public debt"
-    and "guaranteed securities" are distinct security classes in these tables; the bottom-line
-    grand total is their sum. A question asking for public debt subject to / under the statutory
-    debt limitation means the public-debt-only line, never the grand total.'
-  rules:
-  - 'Forward rule: when the question phrase names "public debt" as the quantity subject to the
-    limitation, use the "Total public debt" row (subject-to-limitation column) of the
-    application-of-limitation table - never the grand-total row that also includes guaranteed
-    securities. Prefer the application-table "Total public debt" row over the status-table
-    act-authorization row when both exist (they can differ slightly); use the act-authorization
-    row only when the question explicitly names that act.'
-  - 'Literal-row-match guard: this remapping applies ONLY when the question names "public debt"
-    as the quantity. For any other security-class phrase ("total interest-bearing securities
-    subject to the limitation", "total marketable securities subject to the limitation", etc.),
-    match the literal row label in the table - those rows live inside the public-debt section and
-    already exclude guaranteed securities; do NOT add guaranteed securities to them and do NOT
-    remap them to the grand total.'
-  - 'Reverse direction: use the grand-total line only when the question explicitly asks for the
-    total amount of securities outstanding subject to limitation, or for public debt AND
-    guaranteed securities together. Never construct that sum for other phrasings.'
-  do_not_confuse_with:
-  - total securities outstanding subject to statutory debt limitation (grand total including
-    guaranteed securities)
-  validation_checks:
-  - Quote the question's quantity phrase and the chosen row label; flag if the row label includes
-    a security class the question did not name.
 - id: growth_compounding.symmetric_growth_rate
   canonical_term: Fisher Ideal symmetric growth
   category: growth_compounding
@@ -2295,35 +2499,6 @@ entries:
   validation_checks:
   - State the reference set members, its mean, and whether n-1 or n was used (must be n-1 absent
     explicit population wording).
-- id: international_finance.tic_by_country_annual_position
-  canonical_term: by-country claims or liabilities position in a calendar year
-  category: international_finance
-  priority: high
-  aliases:
-  - claims owed by a country in a calendar year
-  - liabilities to a country in a calendar year
-  - highest amount of claims by a country
-  - country holdings in a calendar year
-  meaning: 'For TIC by-country position/stock series (claims on foreigners, liabilities to
-    foreigners, holdings - tables headed "Position at end of period"), the value attributed to a
-    calendar year is the single annual figure the bulletin prints for that year - the
-    "Calendar year X" column, which is the December 31 year-end position.'
-  rules:
-  - Whole-year statistics on such series (highest/lowest by country, annual average, year-to-year
-    change) are computed from these printed annual figures - one per country per year - never by
-    taking the max/min/mean over intra-year monthly or quarterly observations.
-  - Superlatives "by a country" range across country rows at that annual data point, excluding
-    territory groupings (e.g. British West Indies, Caribbean banking centers, Netherlands
-    Antilles), regional aggregates, "all other" rows, and totals.
-  - Exception - when the question explicitly requests monthly, quarterly, or end-of-month
-    observations within the year, use those observations as requested.
-  do_not_confuse_with:
-  - flow series (transactions/net purchases during a period - those aggregate over intra-year
-    observations)
-  validation_checks:
-  - Confirm the value came from a "Calendar year X" / year-end column, not an intra-year quarterly
-    observation, unless the question explicitly requested intra-year data.
-  - Confirm excluded rows (territories, regions, totals) were not selected by a superlative.
 - id: statistics.forecast_target_series
   canonical_term: forecast target series
   category: statistics
@@ -2365,13 +2540,12 @@ entries:
   - total surplus/deficit values
   - Treasury's reported estimate
   meaning: 'When a question asks for the "reported" values of a metric for EACH year in a
-    multi-year span (e.g. "the reported total X values from years 1989-2013") and the
-    bulletin''s recurring table prints exactly one annual summary row per year for that metric,
-    the question''s per-year series IS those printed annual rows - one printed value per year,
-    read as printed.'
+    multi-year span (e.g. "the reported total X values from years 1989-2013") and the corpus
+    prints exactly one annual summary row per year for that metric, the question''s per-year
+    series IS those printed annual rows - one printed value per year, read as printed.'
   rules:
   - 'Inapplicability guard (check FIRST): if the question concerns a single year, a single
-    date or month, individual monthly/quarterly observations, or pins specific bulletins or
+    date or month, individual monthly/quarterly observations, or pins specific documents or
     editions for the values, this entry does not apply - ignore it entirely.'
   - 'Applies ONLY when ALL THREE hold: (i) the question attributes the per-year values to the
     publisher with a reporting qualifier ("reported", "as reported", "reported by ..."); AND
@@ -2385,7 +2559,7 @@ entries:
     figures, not agent-constructed aggregates.
   - 'CY/FY clause (applies ONLY when the rule-2 gates above all hold, including the "reported"
     qualifier): this reading holds even when the question says "calendar years" and the table''s
-    only one-row-per-year series is a fiscal-year aggregate (e.g. Treasury Bulletin table FFO-1).
+    only one-row-per-year series is a fiscal-year aggregate.
     The phrase "calendar years X-Y" then selects WHICH year-rows to read (those labeled X through
     Y), not a mandate to rebuild January-December sums from monthly data. Record this
     printed-annual-row reading in the plan; do NOT write a "do not use fiscal year data"
@@ -2494,93 +2668,6 @@ entries:
     precision unchanged.
   - Confirm the computation itself (inputs, intermediates, cascades) was governed solely by
     operation.intermediate_rounding, never by this entry.
-- id: international_finance.us_liabilities_owed_to_country
-  canonical_term: liabilities owed by the United States to a country
-  category: international_finance
-  priority: high
-  aliases:
-  - liabilities owed
-  - owed by the U.S. Treasury
-  - liabilities owed by the U.S. Treasury to
-  - liabilities owed by the U.S. Government to
-  - liabilities owed by the United States to
-  - total amount of liabilities owed
-  - amount of liabilities owed to a country
-  meaning: 'Table-family disambiguation for the phrase pattern "[total] liabilities owed by the
-    U.S. [Treasury/Government/United States] to <country>". This phrasing denotes the TIC
-    by-country total-liabilities position family - the Capital Movements "Total Liabilities by
-    Country" table reported by banks in the United States (e.g. "Table CM-1-3. - Total
-    Liabilities by Country", "[Position at end of period in millions of dollars]", under
-    "Section I. - Liabilities to Foreigners Reported by Banks in the United States") - NEVER a
-    table or column restricted to liabilities that are literally Treasury securities.
-    "Treasury" in this phrase names the United States as the debtor side, not an instrument
-    class; the printed by-country total includes deposits and other banking liabilities, not
-    just Treasury instruments.'
-  rules:
-  - 'Trigger gate - apply ONLY when the question asks for the (total) liabilities owed by the
-    U.S. / U.S. Treasury / U.S. Government / United States to a NAMED country or geographic
-    area. Do NOT apply when the question names a specific security class ("Treasury bills",
-    "Treasury bonds and notes", "nonmarketable Treasury bonds", "marketable Treasury
-    securities"), a specific holder class ("foreign official institutions"), a specific
-    reporter universe ("reported by nonbanking business enterprises", "reported by
-    exporters/importers"), or a currency-denomination or instrument-type component of
-    liabilities ("Canadian dollar liabilities", "foreign currency liabilities", "demand
-    deposits") - component selections are outside this entry. Do NOT apply to share/ratio
-    questions whose numerator is such a component ("share of Canadian dollar liabilities out
-    of total liabilities ..."): those follow the explicit-numerator/denominator and
-    within-table-share rules of international_finance.liquidity_ratio, and this entry never
-    overrides a question''s explicitly stated numerator. A literal table or column name in the
-    question always wins over this entry.'
-  - 'Search dispatch - when triggered, commit the corpus search to the Capital Movements
-    by-country liabilities family and read the named country''s ROW TOTAL from "Total
-    Liabilities by Country" in the banks-reported section. The printed table title under the
-    banks-reported section header, not the table number, is the governing cue; the number is
-    era-dependent (CM-I-3 from circa 1979 through early-2001 bulletins, renumbered CM-I-2 from
-    mid-2001 onward; in pre-1978 bulletins the family is the "Summary by Countries"
-    banking-liabilities-to-foreigners tables). Do not dispatch the question to the IFS-section
-    Treasury-securities tables, and never read a "U.S. Treasury obligations" or other
-    instrument-type column of the companion "Total Liabilities by Type and Country" table
-    (CM-I-4 in pre-2001 numbering, CM-I-3 from mid-2001) even though it sits in the same
-    banks-reported section.'
-  - 'Arbitration commitment - in Phase 4.6, when candidates from both families were surfaced,
-    the by-country family value WINS, and every Treasury-securities-only candidate (IFS-2
-    Treasury-securities columns, IFS-3, "U.S. Treasury bills and certificates" columns of
-    by-type liabilities tables, and the "Short-term U.S. Treasury obligations" / "U.S.
-    Treasury obligations" columns of the "Total Liabilities by Type and Country" table) must
-    be recorded as a rejected candidate. Never arbitrate between the families by magnitude,
-    plausibility, or label-word counting, and never reject the by-country total on the
-    argument that the question''s word "Treasury" requires a Treasury-instrument column.'
-  - Reporter-universe default - when the question names no reporter universe, use the
-    banks-reported Section I table, never the nonbank-reported counterpart ("Total Liabilities
-    by Country" in Section IV / CM-IV-2 class in older bulletins; "Total Liabilities to
-    Unaffiliated Foreigners by Country" / CM-III-2 class in modern bulletins); use the nonbank
-    table only when the question itself names nonbanking business enterprises or an equivalent
-    reporter.
-  - Calendar-year attribution defers to international_finance.tic_by_country_annual_position
-    (the "Calendar year X" column of this family is the December 31 year-end position).
-  do_not_confuse_with:
-  - Treasury-securities-only tables (IFS-3 nonmarketable Treasury bonds and notes; the
-    marketable/nonmarketable Treasury-securities columns of IFS-2 Selected U.S. Liabilities to
-    Foreigners)
-  - '"U.S. Treasury bills and certificates" columns of by-type liabilities tables ("Total
-    Liabilities by Type, Payable in Dollars" class - table number varies by era)'
-  - '"Short-term U.S. Treasury obligations" columns of the "Total Liabilities by Type and
-    Country" table (CM-I-4 in pre-2001 numbering; CM-I-3 from mid-2001)'
-  - Total Liabilities by Country reported by nonbanking business enterprises (Section IV /
-    CM-IV-2 class; renamed "Total Liabilities to Unaffiliated Foreigners by Country" /
-    CM-III-2 class in modern bulletins)
-  - Currency-denomination component rows/columns such as "Canadian dollars" in by-type tables
-    (component selections this entry never governs)
-  - Major Foreign Holders of Treasury Securities (a TIC-website series mentioned only in
-    bulletin notes; not a printed corpus table)
-  validation_checks:
-  - Quote the chosen table title and its section header; the title must be the by-country
-    liabilities family ("Total Liabilities by Country" or its era equivalent) under the
-    banks-reported section, and the value must come from the named country's row, not from a
-    security-type column of any table.
-  - If any Treasury-securities-only candidate was surfaced (including "U.S. Treasury
-    obligations" columns of the type-and-country table), confirm it appears as a rejected
-    candidate in Phase 4.6 with this entry cited as the deciding rule.
 - id: operation.output_scale_percent_wording
   canonical_term: percent wording attached to the requested output
   category: operation
@@ -2612,8 +2699,7 @@ entries:
     in addition to whatever role a formula-precedence rule assigns that same wording for formula
     selection. A precedence rule chooses the formula; it never deletes the wording''s
     output-scale role. This entry governs OUTPUT SCALE only; it never changes which formula is
-    used or which denominator is chosen (average-outstanding denominators are governed by
-    fixed_income.average_amount_outstanding, never by this entry).'
+    used or which denominator is chosen.'
   rules:
   - 'Inapplicability guard (check FIRST - two self-disabling conditions): (a) this entry
     triggers ONLY on percent / percentage-point / pp / pct wording that the question attaches to
@@ -2679,9 +2765,8 @@ entries:
     and never divides the value by 100
   - non-percent unit wording ("in billions of dollars") - never an output-scale instruction, and
     never a formula instruction for a named dimensionless metric
-  - formula or denominator choice (governed by the metric's own dictionary entry - e.g.
-    fixed_income.average_amount_outstanding for average-outstanding denominators - and the
-    global precedence rules, never by this entry)
+  - formula or denominator choice (governed by the metric's own dictionary entry, the question's
+    stated formula, the source definition, and the global precedence rules, never by this entry)
   validation_checks:
   - Quote the question phrase that attaches percent/pp wording to the requested OUTPUT. If no
     such phrase exists (percent/pp wording describes only inputs, or there is no percent/pp
@@ -2759,15 +2844,6 @@ entries:
     use the BLS printed value even where another source differs), never average across sources,
     and never estimate the document-side sums: under time pressure re-use the already-extracted
     monthly sums rather than approximating them.'
-  - 'Worked example (Treasury Bulletin defense-expenditure family; illustrative - always
-    recompute from the actually located tables and the actually pinned CPI source, since other
-    questions will differ in periods, granularity, and pinned source): the monthly sums come
-    from "Table 2.- Expenditures by Major Classifications" (column "National defense and
-    related activities", treasury_bulletin_1954_02.txt) and "Budget Expenditures Classified as
-    General, by Major Functions" (column "National defense", treasury_bulletin_1941_01.txt);
-    with sums S_1953 = 44,463 and S_1940 = 2,602 and the clause "...for 1953", the correct
-    computation is |44,463 - 2,602 * (26.8/14.0)| = 39,482.03 (millions of 1953 dollars) - NOT
-    |44,463 - 2,602| * 100/26.8 = 156,197.76 (1982-84-base dollars, wrong unit).'
   do_not_confuse_with:
   - a published inflation RATE or year-over-year percent change named "for <period>" (e.g. "the
     official CPI-U year-over-year inflation rate for November 1969") - that is the multiplier
@@ -2800,153 +2876,6 @@ entries:
   - If a candidate equal to value * 100 / CPI_X (or any identical-divisor-on-all-values
     variant) was surfaced, confirm it appears as a REJECTED candidate in Phase 4.6 with this
     entry cited as the deciding rule.
-- id: scope.department_total
-  canonical_term: department-level spending total
-  category: scope
-  priority: high
-  aliases:
-  - highest spending department
-  - highest spending federal department
-  - highest spending U.S. Federal Department
-  - highest spending U.S Federal Department
-  - highest-spending department
-  - amount spent
-  - amount spent by the highest spending U.S. Federal Department
-  - amount spent by a federal department
-  - spending by a federal department
-  - federal department spending
-  - department-level spending
-  - department-level expenditures
-  - expenditures by agencies
-  - spent by the Defense Department
-  - Defense Department spending
-  meaning: 'Aggregation-scope convention for the 1950s-1960s bracketed-header by-agency
-    expenditures family - "Table 2.- Expenditures by Agencies" "(In millions of dollars)" under
-    "BUDGET RECEIPTS AND EXPENDITURES" (first print treasury_bulletin_1956_08; the family runs
-    through circa treasury_bulletin_1968_01): when a question asks for the amount spent by a
-    U.S. federal DEPARTMENT (a named executive department, or the department selected by a
-    superlative such as "the highest spending U.S Federal Department") and that table prints
-    the department as TWO OR MORE sub-columns grouped under the department''s own bracketed
-    parent header with NO printed department-total cell, the department''s figure is the SUM of
-    ALL its printed sub-columns - never the largest printed sub-column alone. Anchor instance:
-    the family prints "Defense Department > Military functions | Defense Department > Civil
-    functions | Defense Department > Undistributed foreign transactions" and splits the
-    Treasury Department into "On public debt", "On refunds of taxes", and "Other", with no
-    department-total column for either. Defense FY1955 = 35,532 + 548 + 0 ("-" counts as zero)
-    = 36,080 - the department''s spending; 35,532 is only its "Military functions" component.
-    This entry is SILENT for the modern flat-column outlays-by-agency family ("TABLE FFO-3 -
-    On-Budget and Off-Budget Outlays by Agency" and related FFO tables) - see inapplicability
-    guard (e).'
-  rules:
-  - 'Trigger gate (check FIRST): apply ONLY when (a) the question''s spending / expenditures /
-    outlays SUBJECT is a U.S. federal department - named directly, or chosen by a
-    ranking/superlative over departments - AND (b) the governing table belongs to the 1956-1968
-    bracketed-header "Expenditures by Agencies" family and prints that department as multiple
-    sub-columns under a parent department header (including this family''s own parse variants,
-    e.g. duplicate parsed column names such as "Defense Department" and "Defense Department.1"
-    in treasury_bulletin_1968_01) with no printed department-total cell. If the table DOES
-    print a department-total cell, use that printed total (the printed-total preference applies
-    at the correct, department-level scope). If the department appears as a single printed
-    column, this entry adds nothing.'
-  - 'Main rule (within this family): the department-level figure is the sum of ALL the
-    department''s printed sub-columns - dash "-" and "*" cells count as zero, and negative
-    sub-column values (e.g. monthly "Undistributed foreign transactions" entries) are included
-    with their sign. In this family, reporting the largest sub-column as "the department" is a
-    truncation error, even though that cell is the largest directly-printed value.'
-  - 'Ranking/superlative use: when the question ranks departments ("highest spending"), every
-    multi-column department enters the ranking as its summed department total, and the
-    reported amount is that summed total. Rank only department-labeled groups - "Independent
-    offices", "Funds appropriated to the President", "General Services Administration",
-    "Housing and Home Finance Agency", and "District of Columbia" are not executive
-    departments.'
-  - 'Anti-rationalization (within this family; each of these was a recorded losing rationale
-    and is never valid here): (a) "Defense Department - Military functions is the
-    conventional/standard agency line for the Department of Defense in federal budget
-    classification" - outside-corpus budget conventions never shrink a department of this
-    family to one printed sub-column; the printed parent header defines the department''s
-    scope. (b) "prefer the directly-printed value" - the printed-figure grounding preference
-    governs WHICH table/edition/series is read; it never licenses reporting a component cell
-    in place of the department the question asked about. (c) "civil functions are a distinct
-    civil-works appropriation administered separately" - administrative-separation arguments
-    never remove a sub-column printed under the department''s own header from the department''s
-    total.'
-  - 'Column-shift warning (parse misalignment inside this family): the parsed header and the
-    data rows of Table 2 can be MISALIGNED. In treasury_bulletin_1958_10 the header prints a
-    third Defense column "Defense Department > Unnamed: 3_level_1", but the data rows are
-    shifted one column LEFT from that position onward: the FY1955 value printed under it
-    (1,993) is the Health, Education, and Welfare Department''s figure, each later value
-    belongs to the next group over (e.g. the "State Department" column holds Treasury''s
-    on-public-debt 6,370), and the final "District of Columbia" cell is nan. In that edition
-    Defense FY1955 = Military 35,532 + Civil 548 = 36,080; NEVER add the 1,993. Column
-    membership is decided by the PRINTED parent bracket of the table resolved from the
-    cleanest edition of the family (e.g. treasury_bulletin_1956_08, whose 1955 row prints
-    Military 35,532 | Civil 548 | Undistributed "-" | HEW 1,993) or from the page image -
-    never by the parsed header string alone. A candidate sub-column value that equals the NEXT
-    group''s figure in a cleaner edition is a shift artifact and must be re-assigned before
-    summing.'
-  - 'Inapplicability guards - this entry is SILENT when: (a) the question names a component or
-    sub-function ("military functions of the Defense Department", "Treasury expenditures on
-    the public debt", "interest on refunds of taxes") - the named component column wins; (b)
-    the question prescribes the reporting structure or figure variant ("using the reporting
-    structure in which Air Force expenditures were still charged to Army appropriations",
-    "figures that include both budgetary and trust-fund flows") - the question''s own wording
-    governs the operands; (c) the question gives an explicit aggregation instruction over
-    listed agencies ("sum only the agency-specific outlay entries", "across all listed
-    agencies except ...") - follow that instruction exactly, and never use this entry to add
-    or drop agencies from the prescribed list; (d) a department name appears only as the
-    SOURCE/publisher of the data ("according to the U.S. Department of the Treasury",
-    "reported by the U.S. Department of the Treasury", "established under the U.S. Department
-    of Treasury") - a source attribution is not a spending subject and never triggers this
-    entry; (e) the governing table is the modern flat-column outlays-by-agency family ("TABLE
-    FFO-3 - On-Budget and Off-Budget Outlays by Agency" and related FFO tables) - this entry
-    NEVER applies there. In that family each column label is a separate budget-agency line
-    even when the label embeds a department name plus a qualifier, and the demonstrated
-    convention is that "Department of Defense" is answered by the single "Department of
-    Defense, military" line ALONE - "Corps of Engineers" and "Other Defense, civil programs"
-    print as separate agencies and are never summed into Defense. The Treasury split lines
-    ("Department of the Treasury, interest on debt securities (gross)" / "Department of the
-    Treasury, other") are likewise outside this entry''s scope - selection among flat agency
-    lines there is governed by the question''s wording and the label-match rules, never by
-    this entry.'
-  do_not_confuse_with:
-  - the by-FUNCTION classification table of the same bulletins ("Table 3.- Expenditures by
-    Functions") - "national security" / "major national security" is a functional category
-    (it includes atomic energy, mutual security, stockpiling), not a department, and never
-    answers a department question
-  - a single sub-function column such as "Defense Department > Military functions" (a
-    component of the department, not the department, WITHIN the 1956-1968 bracketed-header
-    family only)
-  - non-department column groups of the by-agency table ("Independent offices", "Funds
-    appropriated to the President", "General Services Administration", "Housing and Home
-    Finance Agency", "District of Columbia")
-  - the modern "TABLE FFO-3 - On-Budget and Off-Budget Outlays by Agency" flat-column family -
-    its labels ("Department of Defense, military", "Department of the Treasury, interest on
-    debt securities (gross)", "Department of the Treasury, other", "Other Defense, civil
-    programs", "Corps of Engineers") are separate budget-agency lines, not sub-columns under a
-    parent department header; this entry never sums them and is silent there
-  - department names used as data-source attribution ("according to the U.S. Department of
-    the Treasury") - not a spending subject
-  - 'questions with explicit aggregation or reporting-structure instructions - the question''s
-    instruction governs, never this entry'
-  validation_checks:
-  - Quote the printed table title and the parent department header showing the sub-column
-    grouping (e.g. "Table 2.- Expenditures by Agencies" with "Defense Department > Military
-    functions | Civil functions | Undistributed foreign transactions"), confirm the table is
-    the 1956-1968 bracketed-header family (NOT a modern FFO table), and state whether a
-    printed department-total cell exists; sum sub-columns ONLY when it does not.
-  - Confirm the reported department figure equals the sum of ALL printed sub-columns of that
-    department ("-"/"*" = 0, negatives kept with sign) with column membership resolved per the
-    column-shift warning (cleanest edition or page image, never the parsed header string
-    alone), and that the largest single sub-column, when it surfaced as a candidate, is
-    recorded in Phase 4.6 as REJECTED with this entry cited as the deciding rule.
-  - Cross-check the row read by reconciling all column groups against the printed all-agency
-    Total for the same period (FY1955 components sum to 64,569 vs printed 64,570 - a gap
-    within ~1 unit per component is rounding and confirms the read). NOTE this reconciliation
-    confirms only that the right ROW was read; it CANNOT detect a value mis-assigned between
-    adjacent groups (the treasury_bulletin_1958_10 column shift reconciles too) - column
-    membership must come from the cleanest edition or the page image.
-  - If the question ranks departments, confirm the ranking used summed department totals for
-    every multi-column department and that only department-labeled groups were ranked.
 - id: operation.midpoint_normalized_difference
   canonical_term: mid-point normalized difference
   category: operation
@@ -2990,16 +2919,13 @@ entries:
     in code; report signed as a decimal. The word "normalized" is load-bearing: when both a
     normalized-ratio candidate and an un-normalized raw-difference candidate exist, the ratio
     wins.'
-  - 'Input-units role of the unit phrase: read the inputs in the units the question names
-    (e.g. ownership-of-federal-securities questions read "TABLE OFS-1. -
-    Distribution of Federal Securities by Class of Investors and Type of Issues" (printed
-    unit line "(In millions of dollars...)" - convert millions to billions) or "TABLE OFS-2. -
-    Estimated Ownership of U.S. Treasury Securities" (printed unit line "[In billions of
-    dollars...]")). The midpoint-normalized difference is invariant to any common rescaling of
-    both inputs, so the unit phrase can never discriminate between candidate values and is
-    never evidence about the requested output. The arbitration argument "a dimensionless ratio
-    cannot be expressed in billions of nominal dollars, so the dollar-valued difference must be
-    the requested reading" is the canonical WRONG move and is forbidden.'
+  - 'Input-units role of the unit phrase: read the inputs in the units the question names and
+    convert both inputs to a common scale before applying the formula. The midpoint-normalized
+    difference is invariant to any common rescaling of both inputs, so the unit phrase can never
+    discriminate between candidate values and is never evidence about the requested output. The
+    arbitration argument "a dimensionless ratio cannot be expressed in billions of nominal
+    dollars, so the dollar-valued difference must be the requested reading" is the canonical
+    WRONG move and is forbidden.'
   - 'Anti-rationalization (algebra): "the mid-point normalization centers both values at their
     midpoint and therefore cancels in a difference, so the operator reduces to A - B" is
     forbidden. Re-deriving a named operator into a different formula by reinterpreting
@@ -3048,8 +2974,6 @@ entries:
   aliases:
   - exchange rate as published
   - exchange rates as published on this date
-  - according to U.S. Treasury Foreign Currency Reporting
-  - Treasury Foreign Currency Reporting
   - converted using their respective exchange rates
   - monthly average exchange rate
   - average exchange rate of USD-CAD
@@ -3057,54 +2981,13 @@ entries:
   - Exchange rate (U.S. dollars per pound)
   - Exchange rate (Canadian dollars per U.S. dollar)
   meaning: 'Source-selection convention for the exchange rate used in a currency conversion,
-    covering exactly TWO situations. This entry decides WHERE the rate comes from in those two
-    situations only; it never changes quote direction, formula, or which document series is
-    converted, and it takes NO position on par-vs-published-average arbitration under
-    fixed/pegged regimes (that choice is governed entirely by the system prompt''s
-    exchange-rate conventions). Situation 1 - IN-TABLE PINNED RATE: when the question pins the
-    rate to the Treasury publication itself ("as published ... according to U.S. Treasury
-    Foreign Currency Reporting", "as reported in the Treasury Bulletin") and the bulletin table
-    supplying the question''s series prints a same-row exchange-rate column - the Foreign
-    Currency Positions weekly tables, printed as "TABLE FCP-II-1" / "TABLE FCP-IV-1" in some
-    editions and under "P-II-1" / "P-IV-1" section headers in others (Weekly Report of Major
-    Market Participants, e.g. [In billions of Japanese yen. Source: Treasury Foreign Currency
-    Reporting] with column "Exchange rate (Japanese yen per U.S. dollar)", or [In millions of
-    pounds sterling] with column "Exchange rate (U.S. dollars per pound)") - use that printed
-    same-row cell VERBATIM. Situation 2 - SAME-SERIES FULL PRECISION: when no in-table rate is
-    pinned and two retrieved candidates are re-publications of the SAME underlying series at
-    different precisions (e.g. a 3-decimal FRED/OECD copy of a central-bank monthly average vs
-    the originating publisher''s finer machine-readable distribution), use the originating
-    statistical publisher''s machine-readable value at its full published precision, never the
-    coarser secondary copy. This situation NEVER chooses among DISTINCT published series (two
-    different publishers'' independently computed averages for the same pair and period are
-    distinct series - selecting between them is governed by the existing source-priority and
-    exchange-rate conventions, not by this entry).'
+    deciding only one case: when two retrieved candidates are re-publications of the SAME
+    underlying external series at different precisions, use the originating statistical
+    publisher''s machine-readable value at its full published precision, never the coarser
+    secondary copy. This entry never changes quote direction, formula, or which document series
+    is converted. It also never chooses among DISTINCT published exchange-rate series; source
+    priority and the system prompt''s exchange-rate conventions govern those choices.'
   rules:
-  - 'Tier-1 pinned rate is exclusive (counter the FRED-substitution rationalization): once the
-    question pins the rate to Treasury Foreign Currency Reporting and the same-row printed
-    "Exchange rate" cell exists, that cell is the ONLY admissible rate. An external series
-    (FRED, Fed H.10, Bank of England) may corroborate but never replace it. A printed cell
-    that carries FEWER DECIMALS than the external series (e.g. a yen rate printing "114.0"
-    while FRED prints 113.69) is rounding, NOT corruption; "the printed rate is a
-    degraded/extraction artifact because it is coarser than FRED and neighboring tail rows
-    also print fewer decimals" is never a valid reason to substitute the external value. The
-    answer is graded against the bulletin''s printed cell.'
-  - 'Corrupted-parse escape hatch (the ONLY two disqualifiers of a tier-1 cell): (i) block
-    duplication / date-label misalignment - the row''s values are identical to a different
-    period''s rows elsewhere in the same parsed table, or the parsed Report-date column
-    carries blank/nan labels adjacent to the period (e.g. treasury_bulletin_2016_06.txt''s yen
-    weekly table: the rows labeled 03/02/2016-03/23/2016 duplicate the 10/07/2015-10/28/2015
-    block and adjacent rows carry nan date labels); (ii) same-column neighbor implausibility -
-    the cell is wildly out of line with adjacent rows of its own printed column (e.g. a
-    sterling rate printing "1.0" amid neighbors near 1.41). In either case the corrupted
-    edition forfeits first-print preference for the affected rows: read every needed cell from
-    the parsed text of the cleanest other edition of the SAME recurring Treasury table that
-    prints the period''s row under an unambiguous date label (e.g.
-    treasury_bulletin_2016_09.txt prints clean 03/2016 rows for both weekly tables), falling
-    back to a PDF render of that clean edition ONLY when no clean edition''s parse prints the
-    row. Never re-align the corrupted edition''s rows by week-counting inference and treat its
-    relabeled cells as a competing vintage. The replacement value must still be the
-    Treasury-published figure - never FRED or another external series.'
   - 'Same-series scope of the full-precision preference (check the scope BEFORE applying): the
     originating-publisher full-precision rule applies ONLY when the coarser value is a
     re-publication of the SAME series the originating publisher distributes (same compiler,
@@ -3119,17 +3002,14 @@ entries:
     period): a higher decimal count in one distinct series is not a reason to prefer it over
     another, and this entry is never a tiebreaker in that choice.'
   - 'Precision gate never selects the source: the precision gate is a retrieval-escalation
-    device for web-sourced factors only. It never applies to a tier-1 in-table pinned rate
-    (the printed precision IS the requested figure) and never disqualifies a published
-    statistic the question names or pins (a named published figure is used as-is at its
-    publisher''s native precision). "Fails/passes the precision gate" is never a reason to
-    switch rate SOURCE.'
+    device for web-sourced factors only. It never disqualifies a published statistic the
+    question names or pins; a named published figure is used as-is at its publisher''s native
+    precision. "Fails/passes the precision gate" is never a reason to switch rate SOURCE.'
   - 'Inapplicability guards (check FIRST): (a) if the question itself supplies the rate
     numerically, use the supplied rate - this entry does not apply; (b) if the question names
     a specific external source for the rate ("according to the IMF", "per the Federal Reserve
-    H.10", "using the currency conversion data from Macrotrends"), that named source wins -
-    situation 1 applies only when the pinned source is the Treasury publication itself; (c) if
-    the question instructs APPLYING or CONSTRUCTING the arithmetic mean of monthly/periodic
+    H.10", "using the currency conversion data from Macrotrends"), that named source wins; (c)
+    if the question instructs APPLYING or CONSTRUCTING the arithmetic mean of monthly/periodic
     rates, the system prompt''s constructed-average convention governs - even when the
     question ALSO says "annual average" or names an official source such as FRED alongside the
     mean instruction - and this entry does not apply; (d) if no currency conversion is
@@ -3144,27 +3024,14 @@ entries:
     constructed-average rule (mean over a verified peg = par) - governed entirely by the
     system prompt's exchange-rate conventions and untouched by this entry
   - the literal-calendar-date web retrieval convention - it governs rates that must be
-    web-sourced; it never overrides a question's pin to the Treasury publication's own
-    printed same-row rate column
+    web-sourced
   - transformation.model_native_units (which series is modeled and in what units - this entry
     only selects the rate source for a conversion)
-  - exchange-rate columns in a DIFFERENT table than the one supplying the question's series -
-    situation 1 requires the same-table, same-row printed cell
-  - vintage selection of the converted document series (governed by the vintage rules; a
-    corrupted-parse edition forfeits first-print preference only for the corrupted rows)
+  - vintage selection of the converted document series (governed by the vintage rules)
   validation_checks:
-  - Record which situation applied (1 in-table pinned / 2 same-series full precision /
-    question-named source / question-supplied / none), and quote the question's conversion
-    clause that triggered it.
-  - 'Situation 1: assert the printed rate cell''s digit string appears in the claimed source
-    edition. If the corrupted-parse hatch was invoked, name the corruption class (block
-    duplication / neighbor implausibility) with the duplicated rows or neighbor values, and
-    confirm the replacement is the parsed text of a clean Treasury edition (PDF render only if
-    no clean edition''s parse prints the row), never FRED or another external series.'
-  - 'Situation 1 negative check: confirm a coarser-than-FRED printed value within its
-    neighbors'' range (e.g. 114.0 amid 113.06-114.14) was NOT rejected as an extraction
-    artifact.'
-  - 'Situation 2: confirm the two candidates are re-publications of the SAME series, and that
+  - Record which case applied (same-series full precision / question-named source /
+    question-supplied / none), and quote the question's conversion clause that triggered it.
+  - 'Same-series check: confirm the two candidates are re-publications of the SAME series, and that
     the originating publisher''s bulk machine-readable distribution (including the national
     statistical agency''s copy) was actually attempted before computing with a coarser copy.
     If the candidates are DISTINCT published series, confirm this entry was NOT cited to

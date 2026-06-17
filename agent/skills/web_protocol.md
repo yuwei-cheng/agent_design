@@ -65,7 +65,7 @@ series type:
    historical periods, fetch the live values AND an archived/real-time vintage of the same series
    (real-time vintage databases, archived editions of official outlook publications,
    contemporaneous official releases), preferring vintages contemporaneous with the period or
-   with the source bulletins. Never instruct yourself, or accept an instruction, to "use the most
+   with the source volumes. Never instruct yourself, or accept an instruction, to "use the most
    recent revision available". Report BOTH vintages with provenance. The orchestrator computes
    the answer under each and prefers the archived/contemporaneous-vintage result when the two
    genuinely disagree after conversion to a common basis (a real data revision, not a rebasing
@@ -83,8 +83,8 @@ series type:
 3. When the question explicitly names a reference source, an index base period, or a vintage,
    that specification overrides any vintage preference.
 
-4. When the bulletin's own narrative/charts report contemporaneous values of the external
-   statistic AND the requested metric is the one the bulletin itself prints, those bulletin
+4. When the corpus's own narrative/charts report contemporaneous values of the external
+   statistic AND the requested metric is the one the corpus itself prints, those corpus
    values are the correct vintage and take precedence over any web series.
 
 ## Exchange-rate retrieval conventions
