@@ -4,17 +4,6 @@
 
 A financial question can have two defensible numerical answers even when the arithmetic is exact. A later edition may revise a total, a dash may stand for zero or missing data, and a percentage may be scored on a different scale. This repository contains the **OfficeQA development harness** we used to study how agents choose among these answers.
 
-## Start with one decision
-
-Question 48 asks what share of FY2001–2009 outlays, converted to pounds, had been spent by the end of FY2005. Divide each year's dollar outlays by that year's dollars-per-pound rate, then divide the first five years' sum by the full nine-year sum. Round only the final percentage.
-
-| Source of annual outlays | Share | Decision in the original live evaluation |
-| --- | ---: | --- |
-| Each year's own volume | 49.63% | Alternative considered |
-| Revised values in the next volume | **49.64%** | Submitted and accepted |
-
-The question named no edition, so the agent preferred the later printing. The same default led to a mismatch on Question 32. A trace is most useful when it preserves the alternatives, their sources, and the reason for choosing one.
-
 ## How the harness works
 
 | Stage | Implementation | What to inspect |
