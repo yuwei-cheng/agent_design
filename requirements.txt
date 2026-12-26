@@ -1,0 +1,11 @@
+# Development harness and SDK compatibility module
+claude-agent-sdk>=0.2
+PyMuPDF
+requests
+PyYAML
+
+# Corpus download and numerical tools in the Python executor
+huggingface-hub
+numpy
+pandas
+scipy

@@ -1,4 +1,0 @@
-Model: claude-opus-4-8 | Effort: max | Total: 133 | Pending: 1 | Concurrency: 1
-[1/1] UID0140 ✓  gt='907,654'             pred='907654'            
-
-Done. 1/1 correct. Results written to output/campaign3/stage2_fix140_r3.jsonl
